@@ -1,0 +1,74 @@
+name: Release
+
+# Pushing a tag like v0.1.4 builds the executable and attaches it to the
+# GitHub release for that tag, creating the release if it does not exist yet.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  release:
+    name: Build and publish
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check that the tag matches the package version
+        shell: pwsh
+        run: |
+          $version = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
+          $tag = '${{ github.ref_name }}'
+          # A tag may drop a zero patch: v0.1 is version 0.1.0.
+          $tagVersion = $tag.TrimStart('v')
+          if ($tagVersion.Split('.').Count -eq 2) { $tagVersion += '.0' }
+          if ($tagVersion -ne $version) {
+            throw "Tag $tag does not match the version $version in Cargo.toml."
+          }
+
+      - name: Test
+        run: cargo test
+
+      - name: Build
+        run: cargo build --release
+
+      - name: Publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = '${{ github.ref_name }}'
+          $asset = "DeepL-Popup-$tag-x64.exe"
+          Copy-Item target/release/deepl-popup.exe $asset
+          $hash = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLower()
+
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            # A release written by hand keeps its notes; the file and its hash are replaced.
+            gh release upload $tag $asset --clobber
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $body = gh release view $tag --json body --jq .body | Out-String
+            $body = $body.TrimEnd() -replace 'SHA-256: `[0-9a-f]+`', "SHA-256: ``$hash``"
+            if ($body -notmatch 'SHA-256:') { $body += "`n`nSHA-256: ``$hash``" }
+            gh release edit $tag --notes $body
+          } else {
+            $notes = @(
+              "**Requirements:** Windows 11 (x64) and a DeepL API key (Free or Pro).",
+              "",
+              "**Download:** ``$asset`` is a single portable executable; replace the previous one. Windows SmartScreen may warn because the file is not code-signed.",
+              "",
+              "SHA-256: ``$hash``"
+            ) -join "`n"
+            gh release create $tag $asset --title $tag --notes $notes --generate-notes --latest
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

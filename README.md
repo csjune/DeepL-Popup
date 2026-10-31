@@ -1,5 +1,7 @@
 # DeepL Popup
 
+[![CI](https://github.com/csjune/DeepL-Popup/actions/workflows/ci.yml/badge.svg)](https://github.com/csjune/DeepL-Popup/actions/workflows/ci.yml)
+
 A Windows tray app that translates selected text in a popup. Select text in any app, press **Ctrl+F9**, and the translation appears at the cursor. It is modeled on the DeepL desktop app's quick translate popup and uses the [DeepL API](https://www.deepl.com/pro-api).
 
 > Unofficial project, not affiliated with or endorsed by DeepL SE. "DeepL" is a trademark of DeepL SE.
@@ -29,6 +31,8 @@ cargo build --release
 UI text is written in English in `ui/app.slint` with `@tr(...)`; the Korean translation is in `lang/ko/LC_MESSAGES/deepl-popup.po` and is built into the executable. Messages produced in Rust are in `src/messages.rs`.
 
 `tools\generate-icons.ps1` regenerates the icons and needs the [Galmuri14](https://github.com/quiple/galmuri) font installed.
+
+GitHub Actions checks formatting, runs Clippy and the tests on every push. To release, bump `version` in `Cargo.toml` and push a matching tag such as `v0.1.4`; the release workflow builds the executable and publishes it on the Releases page.
 
 ## License
 
