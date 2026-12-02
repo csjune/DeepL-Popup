@@ -1,0 +1,493 @@
+import { Palette, Spinner } from "std-widgets.slint";
+import {
+    ActionButton,
+    DropdownTrigger,
+    FloatingCard,
+    GroupHeader,
+    IconButton,
+    LanguageRow,
+    ResizeGrip,
+    SearchBox,
+    TabStrip,
+    Tip,
+} from "components.slint";
+import { Icons, LanguageItem, Theme } from "theme.slint";
+
+export component MainWindow inherits Window {
+    in property <[LanguageItem]> recommended-languages;
+    in property <[LanguageItem]> all-languages;
+    in property <string> selected-language-code;
+    in property <string> selected-language-name;
+    in-out property <string> language-search;
+    in property <string> result-text;
+    in property <string> placeholder-text;
+    in property <bool> has-result;
+    in property <bool> loading;
+    in property <bool> error-visible;
+    in property <string> error-title;
+    in property <string> error-message;
+    in property <bool> error-show-settings;
+    in property <bool> dark-mode;
+    // Extra transparent height added below the card while the language list
+    // needs more room than the card has.
+    in property <length> menu-extra: 0px;
+    out property <length> menu-bottom: menu.y + menu.height + 8px;
+    out property <bool> menu-open: false;
+    // A message shown briefly over the popup, e.g. when replacing failed.
+    in-out property <string> notification;
+
+    private property <bool> show-spinner: false;
+    private property <bool> actions-enabled: root.has-result && !root.loading && !root.error-visible;
+
+    callback hide-requested();
+    callback settings-requested();
+    callback drag-requested();
+    callback resize-requested();
+    callback menu-toggled();
+    callback language-selected(string);
+    callback language-search-changed(string);
+    callback search-accepted();
+    callback copy-requested();
+    callback replace-requested();
+    callback retry-requested();
+
+    public function reset-view() {
+        root.menu-open = false;
+        root.notification = "";
+        root.language-search = "";
+        root.show-spinner = false;
+        result-flick.content-y = 0px;
+        page-focus.focus();
+    }
+
+    public function close-menu() {
+        if !root.menu-open {
+            return;
+        }
+        root.menu-open = false;
+        root.language-search = "";
+        page-focus.focus();
+        root.menu-toggled();
+    }
+
+    function open-menu() {
+        if root.menu-open || root.error-visible {
+            return;
+        }
+        root.language-search = "";
+        language-list-flick.content-y = 0px;
+        root.menu-open = true;
+        search.focus();
+        root.menu-toggled();
+    }
+
+    function choose-language(code: string) {
+        root.close-menu();
+        root.language-selected(code);
+    }
+
+    function sync-theme() {
+        Theme.dark = root.dark-mode;
+        Palette.color-scheme = root.dark-mode ? ColorScheme.dark : ColorScheme.light;
+    }
+
+    title: "DeepL Popup";
+    icon: root.dark-mode ? @image-url("../assets/icon-dark.png") : @image-url("../assets/icon-light.png");
+    preferred-width: 520px;
+    preferred-height: 320px;
+    min-width: 520px;
+    min-height: 320px;
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    default-font-family: "Segoe UI";
+    default-font-size: 14px;
+
+    init => {
+        root.sync-theme();
+    }
+    changed dark-mode => {
+        root.sync-theme();
+    }
+    changed language-search => {
+        root.language-search-changed(root.language-search);
+    }
+    changed loading => {
+        if !root.loading {
+            root.show-spinner = false;
+        }
+    }
+
+    Timer {
+        interval: 5s;
+        running: root.notification != "";
+        triggered => { root.notification = ""; }
+    }
+
+    Timer {
+        interval: 500ms;
+        running: root.loading && !root.show-spinner;
+        triggered => { root.show-spinner = true; }
+    }
+
+    card := FloatingCard {
+        width: root.width - 30px;
+        height: root.height - 30px - root.menu-extra;
+
+        page-focus := FocusScope {
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    root.hide-requested();
+                    return accept;
+                }
+                if event.modifiers.control {
+                    if (event.text == "c" || event.text == "C" || event.text == "\u{3}") && root.actions-enabled {
+                        root.copy-requested();
+                        return accept;
+                    }
+                    if (event.text == "r" || event.text == "R" || event.text == "\u{12}") && root.actions-enabled {
+                        root.replace-requested();
+                        return accept;
+                    }
+                    return reject;
+                }
+                if event.text == " " {
+                    root.open-menu();
+                    return accept;
+                }
+                if event.text == Key.Return && root.actions-enabled {
+                    root.replace-requested();
+                    return accept;
+                }
+                return reject;
+            }
+
+            // Dragging the empty background moves the window.
+            TouchArea {
+                pointer-event(event) => {
+                    if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                        page-focus.focus();
+                        root.drag-requested();
+                    }
+                }
+            }
+
+            VerticalLayout {
+                padding: 12px;
+                spacing: 12px;
+
+                HorizontalLayout {
+                    TabStrip {
+                        icon: Icons.translate;
+                        label: @tr("Translate");
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+
+                        settings-button := IconButton {
+                            icon: Icons.settings;
+                            hint: @tr("Settings");
+                            tooltip: @tr("Settings");
+                            clicked => { root.settings-requested(); }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 16px;
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+
+                        IconButton {
+                            icon: Icons.close;
+                            hint: @tr("Close");
+                            clicked => { root.hide-requested(); }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    trigger := DropdownTrigger {
+                        label: root.selected-language-name;
+                        open: root.menu-open;
+                        enabled: !root.error-visible;
+                        tooltip: @tr("Press Space to choose a language");
+                        clicked => {
+                            if root.menu-open {
+                                root.close-menu();
+                            } else {
+                                root.open-menu();
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+                }
+
+                result-box := Rectangle {
+                    vertical-stretch: 1;
+                    visible: !root.error-visible;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    border-radius: 6px;
+                    background: Theme.surface;
+
+                    result-flick := Flickable {
+                        x: 8px;
+                        y: 8px;
+                        width: parent.width - 21px;
+                        height: parent.height - 16px;
+                        content-width: self.width;
+                        content-height: max(self.height, result-input.preferred-height);
+                        opacity: root.loading ? 0.2 : 1;
+
+                        result-input := TextInput {
+                            width: result-flick.width;
+                            height: result-flick.content-height;
+                            text: root.result-text;
+                            read-only: true;
+                            single-line: false;
+                            wrap: word-wrap;
+                            color: Theme.text;
+                            font-size: 14px;
+                            accessible-label: @tr("Translation");
+                        }
+                    }
+
+                    if root.result-text == "" && !root.loading: Text {
+                        x: 8px;
+                        y: 8px;
+                        width: parent.width - 21px;
+                        text: root.placeholder-text;
+                        color: Theme.text-muted;
+                        font-size: 14px;
+                        wrap: word-wrap;
+                    }
+
+                    if result-flick.content-height > result-flick.height + 1px: Rectangle {
+                        private property <length> track: result-flick.height;
+                        private property <length> thumb: max(24px, self.track * result-flick.height / result-flick.content-height);
+                        x: parent.width - 13px;
+                        y: result-flick.y + (self.track - self.thumb) * (-result-flick.content-y) / (result-flick.content-height - result-flick.height);
+                        width: 5px;
+                        height: self.thumb;
+                        background: thumb-touch.has-hover ? Theme.scroll-thumb-hover : Theme.scroll-thumb;
+
+                        thumb-touch := TouchArea {
+                            moved => {
+                                if self.pressed {
+                                    result-flick.content-y = clamp(
+                                        result-flick.content-y - (self.mouse-y - self.pressed-y) * (result-flick.content-height - result-flick.height) / max(1px, parent.track - parent.thumb),
+                                        result-flick.height - result-flick.content-height,
+                                        0px);
+                                }
+                            }
+                        }
+                    }
+
+                    if root.show-spinner: Spinner {
+                        x: (parent.width - 24px) / 2;
+                        y: (parent.height - 24px) / 2;
+                        width: 24px;
+                        height: 24px;
+                        indeterminate: true;
+                    }
+                }
+
+                if root.error-visible: VerticalLayout {
+                    vertical-stretch: 1;
+                    alignment: center;
+                    spacing: 4px;
+
+                    Text {
+                        text: root.error-title;
+                        color: Theme.text;
+                        font-size: 14px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+
+                    Text {
+                        text: root.error-message;
+                        color: Theme.text;
+                        font-size: 14px;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+
+                    HorizontalLayout {
+                        padding-top: 4px;
+                        alignment: center;
+                        spacing: 8px;
+
+                        ActionButton {
+                            label: @tr("Try again");
+                            clicked => { root.retry-requested(); }
+                        }
+
+                        if root.error-show-settings: ActionButton {
+                            label: @tr("Open settings");
+                            clicked => { root.settings-requested(); }
+                        }
+                    }
+                }
+
+                if !root.error-visible: HorizontalLayout {
+                    ActionButton {
+                        label: @tr("Copy");
+                        icon: Icons.copy;
+                        enabled: root.actions-enabled;
+                        tooltip: @tr("Copy the translation (click or shortcut)");
+                        tooltip-key: "C";
+                        clicked => { root.copy-requested(); }
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+
+                    ActionButton {
+                        label: @tr("Replace");
+                        icon: Icons.replace;
+                        primary: true;
+                        enabled: root.actions-enabled;
+                        tooltip: @tr("Replace the original text (click or shortcut)");
+                        tooltip-key: "R";
+                        tooltip-align-right: true;
+                        clicked => { root.replace-requested(); }
+                    }
+                }
+            }
+
+            if root.notification != "": Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: parent.height - 60px - self.height;
+                width: min(parent.width - 24px, toast-text.preferred-width + 24px);
+                height: toast-text.preferred-height + 16px;
+                border-radius: 4px;
+                background: Theme.toast-bg;
+                drop-shadow-blur: 8px;
+                drop-shadow-color: #00000033;
+
+                toast-text := Text {
+                    x: 12px;
+                    y: 8px;
+                    width: parent.width - 24px;
+                    text: root.notification;
+                    color: Theme.toast-text;
+                    font-size: 14px;
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                }
+            }
+
+            ResizeGrip {
+                x: parent.width - 13px;
+                y: parent.height - 13px;
+                resize-requested => { root.resize-requested(); }
+            }
+        }
+    }
+
+    if settings-button.tip-shown: Tip {
+        x: settings-button.absolute-position.x + settings-button.width - self.width;
+        y: settings-button.absolute-position.y + settings-button.height + 8px;
+        text: settings-button.tooltip;
+    }
+
+    if trigger.tip-shown: Tip {
+        x: trigger.absolute-position.x;
+        y: trigger.absolute-position.y + trigger.height + 8px;
+        text: trigger.tooltip;
+    }
+
+    // Clicking anywhere outside the open language list closes it.
+    TouchArea {
+        visible: root.menu-open;
+        clicked => { root.close-menu(); }
+    }
+
+    menu := Rectangle {
+        private property <length> content-height: 14px + 48px + language-list.preferred-height;
+
+        visible: root.menu-open;
+        x: trigger.absolute-position.x - 2px;
+        y: trigger.absolute-position.y + trigger.height + 6px;
+        width: max(trigger.width + 4px, 260px);
+        height: min(450px, self.content-height);
+        border-radius: 8px;
+        background: Theme.surface;
+        drop-shadow-blur: 8px;
+        drop-shadow-color: #00000033;
+
+        // Swallow clicks on the list background so they do not close the list.
+        TouchArea { }
+
+        FocusScope {
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    root.close-menu();
+                    return accept;
+                }
+                return reject;
+            }
+
+            VerticalLayout {
+                padding-top: 7px;
+                padding-bottom: 7px;
+                padding-left: 3px;
+                padding-right: 3px;
+
+                HorizontalLayout {
+                    padding: 8px;
+
+                    search := SearchBox {
+                        text <=> root.language-search;
+                        accepted => { root.search-accepted(); }
+                    }
+                }
+
+                language-list-flick := Flickable {
+                    vertical-stretch: 1;
+                    content-width: self.width;
+                    content-height: language-list.preferred-height;
+
+                    language-list := VerticalLayout {
+                        width: language-list-flick.width;
+                        height: language-list-flick.content-height;
+                        padding-bottom: 8px;
+
+                        if root.recommended-languages.length > 0: GroupHeader {
+                            label: @tr("Suggested languages");
+                        }
+
+                        for language in root.recommended-languages: LanguageRow {
+                            name: language.name;
+                            selected: language.code == root.selected-language-code;
+                            clicked => { root.choose-language(language.code); }
+                        }
+
+                        if root.all-languages.length > 0: GroupHeader {
+                            label: @tr("All languages");
+                        }
+
+                        for language in root.all-languages: LanguageRow {
+                            name: language.name;
+                            selected: language.code == root.selected-language-code;
+                            clicked => { root.choose-language(language.code); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -8,12 +8,10 @@ use slint::winit_030::WinitWindowAccessor;
 use slint::winit_030::winit::window::ResizeDirection;
 use slint::{LogicalSize, PhysicalPosition};
 
-use crate::windows_integration::{self, PopupAnchor, WorkArea};
+use crate::platform::{self, PopupAnchor, WorkArea};
 
 pub const POPUP_LOGICAL_WIDTH: f32 = 520.0;
 pub const POPUP_LOGICAL_HEIGHT: f32 = 320.0;
-const SETTINGS_LOGICAL_WIDTH: f32 = 460.0;
-const SETTINGS_LOGICAL_HEIGHT: f32 = 390.0;
 
 pub fn popup_size() -> LogicalSize {
     LogicalSize::new(POPUP_LOGICAL_WIDTH, POPUP_LOGICAL_HEIGHT)
@@ -31,11 +29,20 @@ pub fn position_popup(window: &slint::Window, anchor: PopupAnchor) {
 }
 
 pub fn center_in_work_area(window: &slint::Window, area: WorkArea) {
-    let (width, height) = physical_size(area, SETTINGS_LOGICAL_WIDTH, SETTINGS_LOGICAL_HEIGHT);
+    let logical = window.size().to_logical(window.scale_factor());
+    let (width, height) = physical_size(area, logical.width, logical.height);
     window.set_position(PhysicalPosition {
         x: area.left + (area.right - area.left - width).max(0) / 2,
         y: area.top + (area.bottom - area.top - height).max(0) / 2,
     });
+}
+
+pub fn work_area_for_window(window: &slint::Window) -> WorkArea {
+    let position = window.position();
+    let size = window.size();
+    let center_x = position.x + size.width as i32 / 2;
+    let center_y = position.y + size.height as i32 / 2;
+    platform::work_area_for_point(center_x, center_y)
 }
 
 fn physical_size(area: WorkArea, width: f32, height: f32) -> (i32, i32) {
@@ -96,7 +103,7 @@ pub fn fit_menu(
 pub fn cursor_is_inside(window: &slint::Window) -> bool {
     let position = window.position();
     let size = window.size();
-    windows_integration::cursor_is_in_rect(
+    platform::cursor_is_in_rect(
         position.x,
         position.y,
         position.x + size.width as i32,
@@ -109,7 +116,7 @@ pub fn activate_window(window: &slint::Window) {
     {
         let _ = window.with_winit_window(|window| window.focus_window());
         if let Some(handle) = native_window_handle(window) {
-            windows_integration::bring_to_foreground(handle);
+            platform::bring_to_foreground(handle);
         }
     }
     #[cfg(not(windows))]

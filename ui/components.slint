@@ -1,0 +1,739 @@
+import { Icons, Theme } from "theme.slint";
+
+// Icons come from the Segoe Fluent Icons system font. The height is left to the
+// layout so the icon is centered on the row.
+export component Glyph inherits Text {
+    width: 20px;
+    min-height: 20px;
+    font-family: "Segoe Fluent Icons";
+    font-size: 16px;
+    horizontal-alignment: center;
+    vertical-alignment: center;
+    accessible-role: none;
+}
+
+export component KeyChip inherits Rectangle {
+    in property <string> label;
+
+    min-width: self.height;
+    height: 22px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: Theme.key-border;
+    background: Theme.key-bg;
+
+    HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 4px;
+
+        Text {
+            text: root.label;
+            color: Theme.tooltip-text;
+            font-size: 12px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component Tip inherits Rectangle {
+    in property <string> text;
+    in property <string> key-hint;
+
+    width: min(320px, tip-layout.preferred-width);
+    height: tip-layout.preferred-height;
+    background: Theme.tooltip-bg;
+    border-width: 1px;
+    border-color: Theme.tooltip-border;
+    drop-shadow-blur: 6px;
+    drop-shadow-color: #00000026;
+
+    tip-layout := VerticalLayout {
+        padding: 10px;
+        spacing: 8px;
+
+        Text {
+            text: root.text;
+            color: Theme.tooltip-text;
+            font-size: 14px;
+            wrap: word-wrap;
+            horizontal-alignment: center;
+        }
+
+        if root.key-hint != "": HorizontalLayout {
+            alignment: center;
+            spacing: 4px;
+
+            KeyChip { label: "Ctrl"; }
+            Text {
+                text: "+";
+                color: Theme.tooltip-text;
+                font-size: 14px;
+                vertical-alignment: center;
+            }
+            KeyChip { label: root.key-hint; }
+        }
+    }
+}
+
+// Place with the focused element's size plus 4px.
+export component FocusRing inherits Rectangle {
+    x: -2px;
+    y: -2px;
+    border-width: 2px;
+    border-color: Theme.focus;
+    border-radius: 6px;
+}
+
+// Pointer handling shared by the buttons: clicks, hover and a tooltip that
+// appears after the pointer rests for a moment.
+export component HoverTouch inherits TouchArea {
+    in property <bool> tip-enabled: true;
+    out property <bool> tip-shown: self.tip-ready && self.has-hover && root.tip-enabled;
+    private property <bool> tip-ready: false;
+    callback activated();
+
+    changed has-hover => {
+        if !self.has-hover {
+            self.tip-ready = false;
+        }
+    }
+    clicked => {
+        self.tip-ready = false;
+        root.activated();
+    }
+
+    Timer {
+        interval: 500ms;
+        running: root.has-hover && !root.tip-ready;
+        triggered => {
+            root.tip-ready = true;
+        }
+    }
+}
+
+// Lets a focused control be activated with Space or Enter.
+export component KeyActivator inherits FocusScope {
+    callback activated();
+
+    x: 0px;
+    width: 0px;
+    key-pressed(event) => {
+        if event.text == " " || event.text == Key.Return {
+            root.activated();
+            return accept;
+        }
+        return reject;
+    }
+}
+
+// Rounded card with outer shadow padding shared by popup and settings windows.
+export component FloatingCard inherits Rectangle {
+    x: 15px;
+    y: 15px;
+    border-radius: 8px;
+    background: Theme.card;
+    drop-shadow-blur: 20px;
+    drop-shadow-color: Theme.card-shadow;
+}
+
+export component FieldLabel inherits Text {
+    color: Theme.text;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+// Bordered or primary button with an icon, like the bottom row of the popup.
+export component ActionButton inherits Rectangle {
+    in property <string> label;
+    in property <string> icon;
+    in property <bool> primary: false;
+    in property <bool> enabled: true;
+    in property <string> tooltip;
+    in property <string> tooltip-key;
+    in property <bool> tooltip-align-right: false;
+    callback clicked();
+
+    private property <color> foreground: !root.enabled
+        ? Theme.disabled-text
+        : (root.primary ? Theme.primary-text : Theme.text);
+
+    z: touch.tip-shown ? 10 : 0;
+    height: 36px;
+    horizontal-stretch: 0;
+    border-radius: 4px;
+    border-width: !root.enabled || root.primary ? 0px : 1px;
+    border-color: touch.pressed
+        ? Theme.basic-border-pressed
+        : (touch.has-hover ? Theme.basic-border-hover : Theme.basic-border);
+    background: !root.enabled
+        ? Theme.disabled-bg
+        : root.primary
+            ? (touch.pressed ? Theme.primary-pressed : (touch.has-hover ? Theme.primary-hover : Theme.primary))
+            : (touch.pressed ? Theme.basic-bg-pressed : (touch.has-hover ? Theme.basic-bg-hover : Theme.basic-bg));
+    forward-focus: key-focus;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => {
+        if root.enabled { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 10px;
+        alignment: center;
+
+        if root.icon != "": Glyph {
+            text: root.icon;
+            color: root.foreground;
+        }
+
+        Text {
+            text: root.label;
+            color: root.foreground;
+            font-size: 14px;
+            font-weight: 600;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+
+    touch := HoverTouch {
+        enabled: root.enabled;
+        tip-enabled: root.enabled && root.tooltip != "";
+        activated => { root.clicked(); }
+    }
+
+    key-focus := KeyActivator {
+        enabled: root.enabled;
+        activated => { root.clicked(); }
+    }
+
+    if key-focus.has-focus: FocusRing {
+        width: root.width + 4px;
+        height: root.height + 4px;
+    }
+
+    if touch.tip-shown: Tip {
+        x: root.tooltip-align-right ? root.width - self.width : 0px;
+        y: -self.height - 8px;
+        text: root.tooltip;
+        key-hint: root.tooltip-key;
+    }
+}
+
+// Transparent icon-only button (settings and close in the header).
+export component IconButton inherits Rectangle {
+    in property <string> icon;
+    in property <string> hint;
+    in property <string> tooltip;
+    // The window draws the tooltip so it stays above the following rows.
+    out property <bool> tip-shown: touch.tip-shown;
+    callback clicked();
+
+    width: 32px;
+    height: 32px;
+    border-radius: 4px;
+    background: touch.pressed ? Theme.ghost-pressed : (touch.has-hover ? Theme.ghost-hover : transparent);
+    forward-focus: key-focus;
+    accessible-role: button;
+    accessible-label: root.hint;
+    accessible-action-default => { root.clicked(); }
+
+    Glyph {
+        x: 6px;
+        y: 6px;
+        height: 20px;
+        text: root.icon;
+        color: Theme.text;
+    }
+
+    touch := HoverTouch {
+        tip-enabled: root.tooltip != "";
+        activated => { root.clicked(); }
+    }
+
+    key-focus := KeyActivator {
+        activated => { root.clicked(); }
+    }
+
+    if key-focus.has-focus: FocusRing {
+        width: root.width + 4px;
+        height: root.height + 4px;
+    }
+}
+
+// The single "Translate" tab of the tab strip, always selected.
+export component TabStrip inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    HorizontalLayout {
+        padding: 5px;
+
+        Rectangle {
+            height: 36px;
+            border-radius: 4px;
+            border-width: 1px;
+            border-color: Theme.active-border;
+            background: Theme.active-bg;
+            accessible-role: tab;
+            accessible-label: root.label;
+
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 6px;
+
+                Glyph {
+                    text: root.icon;
+                    color: Theme.active-text;
+                }
+
+                Text {
+                    text: root.label;
+                    color: Theme.active-text;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+            }
+        }
+    }
+}
+
+export component DropdownTrigger inherits Rectangle {
+    in property <string> label;
+    in property <bool> open;
+    in property <bool> enabled: true;
+    in property <string> tooltip;
+    // The window draws the tooltip so it stays above the following rows.
+    out property <bool> tip-shown: touch.tip-shown;
+    callback clicked();
+
+    private property <color> foreground: !root.enabled
+        ? Theme.disabled-text
+        : (root.open ? Theme.active-text : Theme.text);
+
+    height: 40px;
+    min-width: 120px;
+    horizontal-stretch: 0;
+    border-radius: 6px;
+    border-width: root.enabled ? 1px : 0px;
+    border-color: root.open
+        ? Theme.active-border
+        : (touch.has-hover ? Theme.basic-border-hover : Theme.basic-border);
+    background: !root.enabled
+        ? Theme.disabled-bg
+        : root.open ? Theme.active-bg : (touch.has-hover ? Theme.basic-bg-hover : Theme.basic-bg);
+    forward-focus: key-focus;
+    accessible-role: combobox;
+    accessible-label: @tr("Target language");
+    accessible-value: root.label;
+    accessible-expandable: true;
+    accessible-expanded: root.open;
+    accessible-action-default => { root.clicked(); }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 6px;
+
+        Text {
+            text: root.label;
+            color: root.foreground;
+            font-size: 14px;
+            font-weight: 600;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+
+        Glyph {
+            text: root.open ? Icons.chevron-up : Icons.chevron-down;
+            color: root.foreground;
+            font-size: 12px;
+        }
+    }
+
+    touch := HoverTouch {
+        enabled: root.enabled;
+        tip-enabled: root.enabled && !root.open && root.tooltip != "";
+        activated => { root.clicked(); }
+    }
+
+    key-focus := KeyActivator {
+        enabled: root.enabled;
+        activated => { root.clicked(); }
+    }
+
+    if key-focus.has-focus: FocusRing {
+        width: root.width + 4px;
+        height: root.height + 4px;
+    }
+}
+
+export component TextField inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <string> leading-icon;
+    in property <string> accessible-name;
+    in property <bool> password: false;
+    callback accepted();
+
+    height: 32px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.active-border : Theme.border;
+    background: Theme.surface;
+    forward-focus: input;
+
+    if root.text == "": HorizontalLayout {
+        x: 7px;
+        width: parent.width - 14px;
+        spacing: 5px;
+
+        if root.leading-icon != "": Glyph {
+            text: root.leading-icon;
+            color: Theme.text-muted;
+            font-size: 14px;
+        }
+
+        Text {
+            text: root.placeholder;
+            color: Theme.text-muted;
+            font-size: 14px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    input := TextInput {
+        x: 7px;
+        width: parent.width - 14px;
+        text <=> root.text;
+        input-type: root.password ? InputType.password : InputType.text;
+        color: Theme.text;
+        font-size: 14px;
+        vertical-alignment: center;
+        single-line: true;
+        accessible-label: root.accessible-name != "" ? root.accessible-name : root.placeholder;
+        accepted => { root.accepted(); }
+    }
+}
+
+export component SearchBox inherits TextField {
+    placeholder: @tr("Search languages");
+    leading-icon: Icons.search;
+    accessible-name: @tr("Search languages");
+}
+
+export component GroupHeader inherits Rectangle {
+    in property <string> label;
+
+    height: 32px;
+
+    Text {
+        x: 12px;
+        width: parent.width - 24px;
+        text: root.label;
+        color: Theme.text-muted;
+        font-size: 12px;
+        vertical-alignment: center;
+    }
+}
+
+export component LanguageRow inherits Rectangle {
+    in property <string> name;
+    in property <bool> selected;
+    callback clicked();
+
+    height: 32px;
+    accessible-role: list-item;
+    accessible-label: root.name;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { root.clicked(); }
+
+    Rectangle {
+        x: 8px;
+        width: parent.width - 8px;
+        background: root.selected ? Theme.active-bg : (touch.has-hover ? Theme.item-hover : transparent);
+    }
+
+    HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 12px;
+        spacing: 6px;
+
+        Glyph {
+            text: root.selected ? Icons.checkmark : "";
+            color: Theme.text;
+            font-size: 14px;
+        }
+
+        Text {
+            text: root.name;
+            color: Theme.text;
+            font-size: 14px;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+export component ResizeGrip inherits Rectangle {
+    callback resize-requested();
+
+    width: 12px;
+    height: 12px;
+
+    for dot in [{ x: 9, y: 1 }, { x: 5, y: 5 }, { x: 9, y: 5 }, { x: 1, y: 9 }, { x: 5, y: 9 }, { x: 9, y: 9 }]: Rectangle {
+        x: dot.x * 1px;
+        y: dot.y * 1px;
+        width: 2px;
+        height: 2px;
+        background: Theme.text-muted;
+    }
+
+    TouchArea {
+        mouse-cursor: nwse-resize;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                root.resize-requested();
+            }
+        }
+    }
+}
+
+export component SegmentButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> checked;
+    in property <bool> first;
+    in property <bool> last;
+    callback clicked();
+
+    height: 32px;
+    // Room for the label in bold too, so the width does not jump when checked.
+    min-width: max(64px, label-text.preferred-width + 28px);
+    border-top-left-radius: root.first ? 6px : 0px;
+    border-bottom-left-radius: root.first ? 6px : 0px;
+    border-top-right-radius: root.last ? 6px : 0px;
+    border-bottom-right-radius: root.last ? 6px : 0px;
+    border-width: root.checked ? 0px : 1px;
+    border-color: touch.has-hover ? Theme.basic-border-hover : Theme.basic-border;
+    background: root.checked
+        ? Theme.primary
+        : (touch.pressed ? Theme.basic-bg-pressed : (touch.has-hover ? Theme.basic-bg-hover : Theme.basic-bg));
+    forward-focus: key-focus;
+    accessible-role: radio-button;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.clicked(); }
+
+    label-text := Text {
+        text: root.label;
+        color: root.checked ? Theme.primary-text : Theme.text;
+        font-size: 14px;
+        font-weight: root.checked ? 600 : 400;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+
+    key-focus := KeyActivator {
+        activated => { root.clicked(); }
+    }
+
+    if key-focus.has-focus: FocusRing {
+        width: root.width + 4px;
+        height: root.height + 4px;
+    }
+}
+
+export component ToggleSwitch inherits Rectangle {
+    in property <string> label;
+    in-out property <bool> checked;
+
+    height: 32px;
+    forward-focus: key-focus;
+    accessible-role: switch;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.checked = !root.checked; }
+
+    HorizontalLayout {
+        spacing: 10px;
+
+        VerticalLayout {
+            alignment: center;
+
+            track := Rectangle {
+                width: 40px;
+                height: 20px;
+                border-radius: 10px;
+                border-width: root.checked ? 0px : 1px;
+                border-color: touch.has-hover ? Theme.basic-border-hover : Theme.basic-border;
+                background: root.checked
+                    ? Theme.primary
+                    : (touch.has-hover ? Theme.basic-bg-hover : Theme.basic-bg);
+
+                Rectangle {
+                    width: touch.pressed ? 14px : 12px;
+                    height: self.width;
+                    border-radius: self.width / 2;
+                    x: root.checked ? parent.width - self.width - 4px : 4px;
+                    y: (parent.height - self.height) / 2;
+                    background: root.checked ? Theme.primary-text : Theme.text-muted;
+                    animate x, width { duration: 120ms; easing: ease-out; }
+                }
+            }
+        }
+
+        Text {
+            text: root.label;
+            color: Theme.text;
+            font-size: 14px;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => { root.checked = !root.checked; }
+    }
+
+    key-focus := KeyActivator {
+        activated => { root.checked = !root.checked; }
+    }
+
+    if key-focus.has-focus: FocusRing {
+        width: root.width + 4px;
+        height: root.height + 4px;
+    }
+}
+
+/// A closed box showing the chosen option; the options open in a list below it.
+export component SelectBox inherits Rectangle {
+    in property <[string]> options;
+    in-out property <int> current-index;
+    in property <string> name;
+
+    height: 36px;
+    width: 180px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: touch.has-hover ? Theme.basic-border-hover : Theme.basic-border;
+    background: touch.pressed ? Theme.basic-bg-pressed : (touch.has-hover ? Theme.basic-bg-hover : Theme.basic-bg);
+    forward-focus: key-focus;
+    accessible-role: combobox;
+    accessible-label: root.name;
+    accessible-value: root.options[root.current-index];
+    accessible-expandable: true;
+    accessible-action-default => { list.show(); }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: 6px;
+
+        Text {
+            text: root.options[root.current-index];
+            color: Theme.text;
+            font-size: 14px;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            accessible-role: none;
+        }
+
+        Glyph {
+            text: Icons.chevron-down;
+            color: Theme.text;
+            font-size: 12px;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => { list.show(); }
+    }
+
+    key-focus := KeyActivator {
+        activated => { list.show(); }
+    }
+
+    if key-focus.has-focus: FocusRing {
+        width: root.width + 4px;
+        height: root.height + 4px;
+    }
+
+    list := PopupWindow {
+        x: 0;
+        y: root.height + 4px;
+        width: root.width;
+
+        Rectangle {
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: Theme.basic-border;
+            background: Theme.surface;
+            drop-shadow-blur: 8px;
+            drop-shadow-color: Theme.card-shadow;
+
+            VerticalLayout {
+                padding: 4px;
+
+                for option[index] in root.options: Rectangle {
+                    height: 32px;
+                    border-radius: 4px;
+                    background: index == root.current-index
+                        ? Theme.active-bg
+                        : (item-touch.has-hover ? Theme.item-hover : transparent);
+                    accessible-role: list-item;
+                    accessible-label: option;
+                    accessible-item-selectable: true;
+                    accessible-item-selected: index == root.current-index;
+
+                    HorizontalLayout {
+                        padding-left: 6px;
+                        padding-right: 8px;
+                        spacing: 4px;
+
+                        Glyph {
+                            text: index == root.current-index ? Icons.checkmark : "";
+                            color: Theme.text;
+                            font-size: 14px;
+                        }
+
+                        Text {
+                            text: option;
+                            color: Theme.text;
+                            font-size: 14px;
+                            vertical-alignment: center;
+                            accessible-role: none;
+                        }
+                    }
+
+                    item-touch := TouchArea {
+                        clicked => { root.current-index = index; }
+                    }
+                }
+            }
+        }
+    }
+}

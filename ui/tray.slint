@@ -1,0 +1,49 @@
+export component TrayIcon inherits SystemTrayIcon {
+    // Follows the taskbar theme, which can differ from the app theme.
+    in property <bool> dark-taskbar: false;
+    // The small-icon size in physical pixels. Windows does not rescale the
+    // image well, so it picks the matching size from tools/generate-icons.ps1.
+    in property <int> icon-size: 16;
+    in property <string> version;
+    callback menu-requested();
+    callback open-requested();
+    callback settings-requested();
+    callback quit-requested();
+
+    icon: root.dark-taskbar
+        ? (root.icon-size <= 16 ? @image-url("../assets/tray-dark-16.png")
+            : root.icon-size <= 20 ? @image-url("../assets/tray-dark-20.png")
+            : root.icon-size <= 24 ? @image-url("../assets/tray-dark-24.png")
+            : root.icon-size <= 32 ? @image-url("../assets/tray-dark-32.png")
+            : root.icon-size <= 40 ? @image-url("../assets/tray-dark-40.png")
+            : @image-url("../assets/tray-dark-48.png"))
+        : (root.icon-size <= 16 ? @image-url("../assets/tray-light-16.png")
+            : root.icon-size <= 20 ? @image-url("../assets/tray-light-20.png")
+            : root.icon-size <= 24 ? @image-url("../assets/tray-light-24.png")
+            : root.icon-size <= 32 ? @image-url("../assets/tray-light-32.png")
+            : root.icon-size <= 40 ? @image-url("../assets/tray-light-40.png")
+            : @image-url("../assets/tray-light-48.png"));
+    tooltip: "DeepL Popup " + root.version + " · Ctrl+F9";
+    title: "DeepL Popup";
+
+    clicked => { root.menu-requested(); }
+
+    Menu {
+        MenuItem {
+            title: @tr("Open");
+            activated => { root.open-requested(); }
+        }
+
+        MenuItem {
+            title: @tr("Settings");
+            activated => { root.settings-requested(); }
+        }
+
+        MenuSeparator {}
+
+        MenuItem {
+            title: @tr("Quit");
+            activated => { root.quit-requested(); }
+        }
+    }
+}

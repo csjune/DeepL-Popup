@@ -1,0 +1,67 @@
+export struct LanguageItem {
+    code: string,
+    name: string,
+}
+
+// Design tokens of the quick translate popup (light / dark).
+export global Theme {
+    in-out property <bool> dark: false;
+
+    out property <color> card: dark ? #292929 : #f5f5f5;
+    out property <color> surface: dark ? #292929 : #ffffff;
+    out property <color> border: dark ? #3e3e3e : #e5e5e5;
+    out property <color> text: dark ? #f5f5f5 : #292929;
+    out property <color> text-muted: dark ? #c6c6c6 : #6f6f6f;
+    out property <color> danger: dark ? #ffb2a7 : #963326;
+
+    out property <color> basic-bg: dark ? #292929 : #ffffff;
+    out property <color> basic-bg-hover: dark ? #3e3e3e : #f5f5f5;
+    out property <color> basic-bg-pressed: dark ? #191919 : #e5e5e5;
+    out property <color> basic-border: dark ? #555555 : #e5e5e5;
+    out property <color> basic-border-hover: dark ? #3e3e3e : #c6c6c6;
+    out property <color> basic-border-pressed: dark ? #191919 : #ababab;
+
+    out property <color> ghost-hover: dark ? #00000026 : #0000000d;
+    out property <color> ghost-pressed: dark ? #00000040 : #0000001a;
+
+    out property <color> primary: #0070c9;
+    out property <color> primary-hover: #0053a9;
+    out property <color> primary-pressed: #00388d;
+    out property <color> primary-text: #edf6ff;
+
+    out property <color> disabled-bg: dark ? #00000026 : #00000008;
+    out property <color> disabled-text: dark ? #ffffff59 : #00000040;
+
+    out property <color> active-bg: dark ? #00388d : #edf6ff;
+    out property <color> active-border: #0070c9;
+    out property <color> active-text: dark ? #edf6ff : #0053a9;
+    out property <color> item-hover: dark ? #3e3e3e : #e5e5e5;
+    out property <color> focus: dark ? #ffffff : #0070c9;
+
+    out property <color> scroll-thumb: dark ? #ababab : #c6c6c6;
+    out property <color> scroll-thumb-hover: dark ? #f5f5f5 : #ababab;
+
+    out property <color> tooltip-bg: dark ? #555555 : #ffffff;
+    out property <color> tooltip-text: dark ? #ffffff : #191919;
+    out property <color> tooltip-border: dark ? #a9a9a9 : #d3d3d3;
+    out property <color> key-bg: dark ? #3e3e3e : #f5f5f5;
+    out property <color> key-border: dark ? #6f6f6f : #c6c6c6;
+
+    out property <color> card-shadow: dark ? #00000099 : #00000059;
+
+    out property <color> toast-bg: #555555;
+    out property <color> toast-text: #ffffff;
+}
+
+// Segoe Fluent Icons codepoints.
+export global Icons {
+    out property <string> translate: "\u{E8C1}";
+    out property <string> settings: "\u{E713}";
+    out property <string> close: "\u{E711}";
+    out property <string> chevron-up: "\u{E70E}";
+    out property <string> chevron-down: "\u{E70D}";
+    out property <string> search: "\u{E721}";
+    out property <string> checkmark: "\u{E73E}";
+    out property <string> copy: "\u{E8C8}";
+    out property <string> replace: "\u{E8AB}";
+}

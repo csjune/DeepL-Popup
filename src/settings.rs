@@ -5,12 +5,11 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use crate::i18n::InterfaceLanguage;
-use crate::languages::TargetLanguage;
+use crate::languages::{DEFAULT_SUGGESTED_LANGUAGES, TargetLanguage};
 use crate::messages::Message;
 
 const APP_DIRECTORY: &str = "DeepL Popup";
 const SETTINGS_FILE: &str = "settings.json";
-const DEFAULT_SUGGESTED_LANGUAGES: [&str; 2] = ["KO", "EN-US"];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -57,10 +56,13 @@ impl Preferences {
     }
 
     pub fn load() -> Self {
-        let mut preferences = fs::read_to_string(settings_path())
-            .ok()
-            .and_then(|contents| serde_json::from_str::<Self>(&contents).ok())
-            .unwrap_or_default();
+        let mut preferences = match fs::read_to_string(settings_path()) {
+            Ok(contents) => serde_json::from_str::<Self>(&contents).unwrap_or_else(|error| {
+                eprintln!("failed to parse settings: {error}");
+                Self::default()
+            }),
+            Err(_) => Self::default(),
+        };
         preferences.migrate_suggested_languages();
         preferences
     }
@@ -107,13 +109,24 @@ impl Preferences {
             }
             .text()
         })?;
-        fs::write(path, contents).map_err(|error| {
+        let temp_path = path.with_extension("json.tmp");
+        let save_failed = |error: std::io::Error| {
             Message::SettingsSaveFailed {
                 error: error.to_string(),
             }
             .text()
-        })
+        };
+        fs::write(&temp_path, contents).map_err(save_failed)?;
+        if let Err(error) = fs::rename(&temp_path, &path) {
+            let _ = fs::remove_file(&temp_path);
+            return Err(save_failed(error));
+        }
+        Ok(())
     }
+}
+
+pub fn is_valid_api_key(key: &str) -> bool {
+    !key.is_empty() && key.bytes().all(|b| b.is_ascii_graphic())
 }
 
 pub fn load_api_key() -> Result<Option<String>, String> {
@@ -158,6 +171,16 @@ mod credential_store {
     const TARGET_NAME: &str = "DeepL Popup/API Auth Key";
     const USER_NAME: &str = "DeepL Popup";
 
+    struct CredGuard(*mut CREDENTIALW);
+
+    impl Drop for CredGuard {
+        fn drop(&mut self) {
+            if !self.0.is_null() {
+                unsafe { CredFree(self.0.cast()) };
+            }
+        }
+    }
+
     pub fn load() -> Result<Option<String>, String> {
         let target_name = wide_null(TARGET_NAME);
         let mut credential = ptr::null_mut::<CREDENTIALW>();
@@ -179,31 +202,27 @@ mod credential_store {
             }
             .text());
         }
+        let _guard = CredGuard(credential);
         if credential.is_null() {
             return Err(Message::InvalidCredential.text());
         }
 
-        let result = unsafe {
-            (|| {
-                let credential_ref = &*credential;
-                if credential_ref.CredentialBlobSize == 0 {
-                    return Ok(None);
-                }
-                if credential_ref.CredentialBlob.is_null() {
-                    return Err(Message::StoredApiKeyInvalid.text());
-                }
-                let bytes = slice::from_raw_parts(
-                    credential_ref.CredentialBlob,
-                    credential_ref.CredentialBlobSize as usize,
-                );
-                String::from_utf8(bytes.to_vec())
-                    .map(Some)
-                    .map_err(|_| Message::StoredApiKeyInvalid.text())
-            })()
+        let credential_ref = unsafe { &*credential };
+        if credential_ref.CredentialBlobSize == 0 {
+            return Ok(None);
+        }
+        if credential_ref.CredentialBlob.is_null() {
+            return Err(Message::StoredApiKeyInvalid.text());
+        }
+        let bytes = unsafe {
+            slice::from_raw_parts(
+                credential_ref.CredentialBlob,
+                credential_ref.CredentialBlobSize as usize,
+            )
         };
-
-        unsafe { CredFree(credential.cast()) };
-        result
+        String::from_utf8(bytes.to_vec())
+            .map(Some)
+            .map_err(|_| Message::StoredApiKeyInvalid.text())
     }
 
     pub fn save(api_key: &str) -> Result<(), String> {
@@ -278,5 +297,14 @@ mod tests {
 
         let saved = serde_json::to_string(&preferences).unwrap();
         assert!(!saved.contains("preferred_language_code"));
+    }
+
+    #[test]
+    fn validates_api_key_characters() {
+        assert!(is_valid_api_key("12345678-abcd:fx"));
+        assert!(!is_valid_api_key(""));
+        assert!(!is_valid_api_key("key with spaces"));
+        assert!(!is_valid_api_key("key\nnewline"));
+        assert!(!is_valid_api_key("한글키"));
     }
 }

@@ -1,0 +1,222 @@
+import { Palette } from "std-widgets.slint";
+import {
+    ActionButton,
+    FieldLabel,
+    FloatingCard,
+    IconButton,
+    SegmentButton,
+    SelectBox,
+    TextField,
+    ToggleSwitch,
+} from "components.slint";
+import { Icons, Theme } from "theme.slint";
+
+export component SettingsWindow inherits Window {
+    in-out property <string> api-key;
+    in-out property <bool> free-api: true;
+    in-out property <bool> launch-at-startup;
+    // Index into InterfaceLanguage::ALL: system, English, Korean.
+    in-out property <int> interface-language;
+    in property <string> message;
+    in property <bool> dark-mode;
+    in property <string> version;
+
+    callback save-settings(string, bool, bool, int);
+    callback cancel-settings();
+    callback drag-requested();
+
+    public function focus-key() {
+        key-input.focus();
+    }
+
+    function save() {
+        root.save-settings(root.api-key, root.free-api, root.launch-at-startup, root.interface-language);
+    }
+
+    function sync-theme() {
+        Theme.dark = root.dark-mode;
+        Palette.color-scheme = root.dark-mode ? ColorScheme.dark : ColorScheme.light;
+    }
+
+    title: @tr("DeepL Popup Settings");
+    icon: root.dark-mode ? @image-url("../assets/icon-dark.png") : @image-url("../assets/icon-light.png");
+    width: 460px;
+    height: 512px;
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    default-font-family: "Segoe UI";
+    default-font-size: 14px;
+
+    init => {
+        root.sync-theme();
+    }
+    changed dark-mode => {
+        root.sync-theme();
+    }
+
+    FloatingCard {
+        width: root.width - 30px;
+        height: root.height - 30px;
+        FocusScope {
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    root.cancel-settings();
+                    return accept;
+                }
+                return reject;
+            }
+
+            TouchArea {
+                pointer-event(event) => {
+                    if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                        root.drag-requested();
+                    }
+                }
+            }
+
+            VerticalLayout {
+                padding: 24px;
+                padding-top: 16px;
+
+                HorizontalLayout {
+                    Text {
+                        text: @tr("Settings");
+                        color: Theme.text;
+                        font-size: 20px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+
+                        IconButton {
+                            icon: Icons.close;
+                            hint: @tr("Close");
+                            clicked => { root.cancel-settings(); }
+                        }
+                    }
+                }
+
+                Rectangle { height: 16px; }
+
+                FieldLabel { text: @tr("DeepL API key"); }
+
+                Rectangle { height: 6px; }
+
+                key-input := TextField {
+                    text <=> root.api-key;
+                    placeholder: @tr("Enter your API key");
+                    password: true;
+                    accepted => { root.save(); }
+                }
+
+                Rectangle { height: 16px; }
+
+                FieldLabel { text: @tr("API plan"); }
+
+                Rectangle { height: 6px; }
+
+                HorizontalLayout {
+                    alignment: start;
+
+                    SegmentButton {
+                        label: "Free";
+                        first: true;
+                        checked: root.free-api;
+                        clicked => { root.free-api = true; }
+                    }
+
+                    SegmentButton {
+                        label: "Pro";
+                        last: true;
+                        checked: !root.free-api;
+                        clicked => { root.free-api = false; }
+                    }
+                }
+
+                Rectangle { height: 12px; }
+
+                Text {
+                    text: @tr("The key is stored in Windows Credential Manager. Selected text is sent to the DeepL API.");
+                    color: Theme.text-muted;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+
+                Rectangle { height: 16px; }
+
+                FieldLabel { text: @tr("Startup"); }
+
+                Rectangle { height: 6px; }
+
+                ToggleSwitch {
+                    label: @tr("Launch at Windows startup");
+                    checked <=> root.launch-at-startup;
+                }
+
+                Rectangle { height: 16px; }
+
+                FieldLabel { text: @tr("Interface language"); }
+
+                Rectangle { height: 6px; }
+
+                // Language names are written in their own language so anyone can find theirs.
+                HorizontalLayout {
+                    alignment: start;
+
+                    SelectBox {
+                        name: @tr("Interface language");
+                        options: [@tr("System"), "English", "한국어"];
+                        current-index <=> root.interface-language;
+                    }
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                    min-height: 8px;
+                }
+
+                if root.message != "": Text {
+                    text: root.message;
+                    color: Theme.danger;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+
+                Rectangle { height: 12px; }
+
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    Text {
+                        text: "DeepL Popup " + root.version;
+                        color: Theme.text-muted;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+
+                    ActionButton {
+                        label: @tr("Cancel");
+                        clicked => { root.cancel-settings(); }
+                    }
+
+                    ActionButton {
+                        label: @tr("Save");
+                        primary: true;
+                        clicked => { root.save(); }
+                    }
+                }
+            }
+        }
+    }
+}

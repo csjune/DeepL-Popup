@@ -3,19 +3,19 @@
 use std::collections::HashMap;
 
 use crate::LanguageItem;
-use crate::i18n::{self, InterfaceLanguage, Language};
-use crate::languages::{self, TargetLanguage};
+use crate::i18n::{InterfaceLanguage, Language};
+use crate::languages::{self, DEFAULT_SUGGESTED_LANGUAGES, TargetLanguage};
+use crate::platform::PopupAnchor;
 use crate::settings::Preferences;
-use crate::windows_integration::PopupAnchor;
 
 pub const MAX_SUGGESTED_LANGUAGES: usize = 6;
-const DEFAULT_SUGGESTED_LANGUAGES: [&str; 2] = ["KO", "EN-US"];
 
 #[derive(Debug)]
 pub struct AppState {
     pub api_key: String,
     pub use_free_api: bool,
-    /// Target languages sorted by display name. Never empty.
+    language: Language,
+    /// Target languages sorted by display name in `language`. Never empty.
     languages: Vec<TargetLanguage>,
     /// Recently chosen target languages, most recent first, spelled like in
     /// `languages`. The first one is the target.
@@ -28,19 +28,27 @@ pub struct AppState {
     /// Pixels the popup was moved up to make room for the open language list.
     pub menu_shift: i32,
     pub interface_language: InterfaceLanguage,
+    /// Error from loading the API key at startup, cleared once settings are saved.
+    pub startup_settings_message: Option<String>,
 }
 
 impl AppState {
-    pub fn new(api_key: String, preferences: Preferences, anchor: PopupAnchor) -> Self {
+    pub fn new(
+        api_key: String,
+        preferences: Preferences,
+        anchor: PopupAnchor,
+        language: Language,
+        startup_settings_message: Option<String>,
+    ) -> Self {
         let languages = if preferences.target_languages.is_empty() {
-            languages::fallback_languages()
+            languages::fallback_languages(language)
         } else {
-            // Loaded before the interface language was known, so name them again.
-            languages::relocalize(&preferences.target_languages, i18n::current())
+            languages::prepare(preferences.target_languages, language)
         };
         let mut state = Self {
             api_key,
             use_free_api: preferences.use_free_api,
+            language,
             languages,
             suggested: preferences.suggested_languages,
             source_text: String::new(),
@@ -49,22 +57,29 @@ impl AppState {
             last_anchor: anchor,
             menu_shift: 0,
             interface_language: preferences.interface_language,
+            startup_settings_message,
         };
         state.canonicalize_suggested();
         state
     }
 
+    pub fn language(&self) -> Language {
+        self.language
+    }
+
+    pub fn set_language(&mut self, language: Language) {
+        self.language = language;
+        let languages = std::mem::take(&mut self.languages);
+        self.languages = languages::prepare(languages, language);
+        self.canonicalize_suggested();
+    }
+
     pub fn set_languages(&mut self, languages: Vec<TargetLanguage>) {
-        let languages = languages::prepare(languages);
+        let languages = languages::prepare(languages, self.language);
         if !languages.is_empty() {
             self.languages = languages;
             self.canonicalize_suggested();
         }
-    }
-
-    /// Renames the languages after the interface language changed.
-    pub fn relocalize_languages(&mut self, language: Language) {
-        self.set_languages(languages::relocalize(&self.languages, language));
     }
 
     pub fn find_language(&self, code: &str) -> Option<&TargetLanguage> {
@@ -99,11 +114,18 @@ impl AppState {
         (suggested, others)
     }
 
-    pub fn add_suggested(&mut self, code: &str) {
+    pub fn add_suggested(&mut self, code: &str) -> bool {
+        let Some(canonical) = self
+            .find_language(code)
+            .map(|language| language.code.clone())
+        else {
+            return false;
+        };
         self.suggested
-            .retain(|existing| !existing.eq_ignore_ascii_case(code));
-        self.suggested.insert(0, code.to_owned());
+            .retain(|existing| !existing.eq_ignore_ascii_case(&canonical));
+        self.suggested.insert(0, canonical);
         self.suggested.truncate(MAX_SUGGESTED_LANGUAGES);
+        true
     }
 
     /// The target to use when the text is already in the target language: the
@@ -190,27 +212,22 @@ impl AppState {
         preferences.interface_language = self.interface_language;
         preferences
     }
-
-    pub fn save_preferences(&self) {
-        if let Err(error) = self.preferences().save() {
-            eprintln!("failed to save preferences: {error}");
-        }
-    }
 }
 
 /// The dropdown entries filtered by `query` like the original: names
 /// containing the query, earlier matches first.
 pub fn language_items(state: &AppState, query: &str) -> (Vec<LanguageItem>, Vec<LanguageItem>) {
     let query = query.trim().to_lowercase();
+    let ui_language = state.language();
     let filter = |languages: Vec<&TargetLanguage>| {
         let mut matches = languages
             .into_iter()
             .filter_map(|language| {
+                let display_name = language.display_name(ui_language);
                 let position = if query.is_empty() {
                     Some(0)
                 } else {
-                    language
-                        .display_name
+                    display_name
                         .to_lowercase()
                         .find(&query)
                         .or_else(|| language.name.to_lowercase().find(&query))
@@ -218,7 +235,7 @@ pub fn language_items(state: &AppState, query: &str) -> (Vec<LanguageItem>, Vec<
                 position.map(|position| {
                     let item = LanguageItem {
                         code: language.code.as_str().into(),
-                        name: language.display_name.as_str().into(),
+                        name: display_name.into(),
                     };
                     (position, item)
                 })
@@ -237,13 +254,15 @@ pub fn language_items(state: &AppState, query: &str) -> (Vec<LanguageItem>, Vec<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::windows_integration::WorkArea;
+    use crate::platform::WorkArea;
 
     fn state(suggested: &[&str]) -> AppState {
         let languages = [
             ("de", "German"),
             ("en-GB", "English (British)"),
             ("en-US", "English (American)"),
+            ("fr", "French"),
+            ("it", "Italian"),
             ("ja", "Japanese"),
             ("ko", "Korean"),
         ]
@@ -266,10 +285,7 @@ mod tests {
                 scale_factor: 1.0,
             },
         };
-        // The tests check Korean names; `new` names them in the global language.
-        let mut state = AppState::new(String::new(), preferences, anchor);
-        state.relocalize_languages(Language::Korean);
-        state
+        AppState::new(String::new(), preferences, anchor, Language::Korean, None)
     }
 
     #[test]
@@ -288,11 +304,12 @@ mod tests {
     #[test]
     fn chosen_language_moves_to_the_front_of_the_suggestions() {
         let mut state = state(&["ko", "en-US", "de", "ja", "en-GB"]);
-        state.add_suggested("ja");
+        assert!(state.add_suggested("JA"));
         assert_eq!(state.suggested, ["ja", "ko", "en-US", "de", "en-GB"]);
 
-        state.add_suggested("fr");
-        state.add_suggested("it");
+        assert!(!state.add_suggested("xx"));
+        assert!(state.add_suggested("fr"));
+        assert!(state.add_suggested("it"));
         assert_eq!(state.suggested.len(), MAX_SUGGESTED_LANGUAGES);
         assert_eq!(state.suggested[0], "it");
     }
@@ -345,6 +362,16 @@ mod tests {
             .iter()
             .map(|item| item.name.as_str())
             .collect::<Vec<_>>();
-        assert_eq!(names, ["독일어", "영어(미국)", "영어(영국)", "일본어"]);
+        assert_eq!(
+            names,
+            [
+                "독일어",
+                "영어(미국)",
+                "영어(영국)",
+                "이탈리아어",
+                "일본어",
+                "프랑스어"
+            ]
+        );
     }
 }

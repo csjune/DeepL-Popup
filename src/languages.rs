@@ -1,6 +1,9 @@
 use serde::{Deserialize, Serialize};
 
-use crate::i18n::{self, Language};
+use crate::i18n::Language;
+
+/// Default suggested target languages when none are configured yet.
+pub const DEFAULT_SUGGESTED_LANGUAGES: [&str; 2] = ["KO", "EN-US"];
 
 /// Target languages shown before the DeepL language list has been fetched.
 const FALLBACK_LANGUAGES: [(&str, &str); 20] = [
@@ -157,95 +160,72 @@ const KOREAN_NAMES: &[(&str, &str)] = &[
 
 /// A language DeepL can translate into.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(from = "StoredLanguage", into = "StoredLanguage")]
 pub struct TargetLanguage {
     pub code: String,
     /// The name DeepL reports, in English.
     pub name: String,
-    /// The name shown in the UI, in the interface language: DeepL's English
-    /// name, or the Korean name when the interface is Korean and it is known.
-    pub display_name: String,
 }
 
 impl TargetLanguage {
     pub fn new(code: impl Into<String>, name: impl Into<String>) -> Self {
-        Self::localized(code, name, i18n::current())
+        Self {
+            code: code.into(),
+            name: name.into(),
+        }
     }
 
-    pub fn localized(code: impl Into<String>, name: impl Into<String>, language: Language) -> Self {
-        let code = code.into();
-        let name = name.into();
-        let korean = match language {
-            Language::Korean => KOREAN_NAMES
-                .iter()
-                .find(|(known, _)| known.eq_ignore_ascii_case(&code)),
-            Language::English => None,
-        };
-        let display_name = korean.map_or_else(|| name.clone(), |(_, korean)| (*korean).to_owned());
-        Self {
-            code,
-            name,
-            display_name,
+    /// The name shown in the UI: DeepL's English name, or the Korean name when
+    /// the interface is Korean and it is known.
+    pub fn display_name(&self, language: Language) -> &str {
+        match language {
+            Language::Korean => korean_name(&self.code).unwrap_or(&self.name),
+            Language::English => &self.name,
         }
     }
 }
 
-/// How a language is saved with the preferences; the display name is derived.
-#[derive(Serialize, Deserialize)]
-struct StoredLanguage {
-    code: String,
-    name: String,
+fn korean_name(code: &str) -> Option<&'static str> {
+    KOREAN_NAMES
+        .binary_search_by(|(known, _)| cmp_ascii_lowercase(known, code))
+        .ok()
+        .map(|index| KOREAN_NAMES[index].1)
 }
 
-impl From<StoredLanguage> for TargetLanguage {
-    fn from(stored: StoredLanguage) -> Self {
-        Self::new(stored.code, stored.name)
-    }
+fn cmp_ascii_lowercase(left: &str, right: &str) -> std::cmp::Ordering {
+    left.bytes()
+        .map(|b| b.to_ascii_lowercase())
+        .cmp(right.bytes().map(|b| b.to_ascii_lowercase()))
 }
 
-impl From<TargetLanguage> for StoredLanguage {
-    fn from(language: TargetLanguage) -> Self {
-        Self {
-            code: language.code,
-            name: language.name,
-        }
-    }
-}
-
-pub fn fallback_languages() -> Vec<TargetLanguage> {
+pub fn fallback_languages(language: Language) -> Vec<TargetLanguage> {
     prepare(
         FALLBACK_LANGUAGES
             .into_iter()
             .map(|(code, name)| TargetLanguage::new(code, name))
             .collect(),
+        language,
     )
 }
 
-/// The same languages named and sorted for `language`.
-pub fn relocalize(languages: &[TargetLanguage], language: Language) -> Vec<TargetLanguage> {
-    prepare(
-        languages
-            .iter()
-            .map(|existing| TargetLanguage::localized(&existing.code, &existing.name, language))
-            .collect(),
-    )
-}
-
-/// Removes duplicates and sorts by display name, the order of "all languages".
-pub fn prepare(languages: Vec<TargetLanguage>) -> Vec<TargetLanguage> {
-    let mut languages = dedupe(languages);
-    languages.sort_by(|left, right| left.display_name.cmp(&right.display_name));
+/// Removes duplicates and sorts by display name in `language`, the order of "all languages".
+pub fn prepare(languages: Vec<TargetLanguage>, language: Language) -> Vec<TargetLanguage> {
+    let mut languages = dedupe(languages, language);
+    languages.sort_by(|left, right| {
+        left.display_name(language)
+            .cmp(right.display_name(language))
+    });
     languages
 }
 
 /// DeepL lists some languages twice, e.g. `de` and `de-DE`. Keeps the shortest
 /// code of each displayed name so the list has no duplicates.
-fn dedupe(languages: Vec<TargetLanguage>) -> Vec<TargetLanguage> {
+fn dedupe(languages: Vec<TargetLanguage>, ui_language: Language) -> Vec<TargetLanguage> {
     let mut kept: Vec<TargetLanguage> = Vec::with_capacity(languages.len());
     for language in languages {
+        let display_name = language.display_name(ui_language);
         match kept
             .iter_mut()
-            .find(|existing| existing.display_name == language.display_name)
+            .find(|existing| existing.display_name(ui_language) == display_name)
         {
             Some(existing) if language.code.len() < existing.code.len() => *existing = language,
             Some(_) => {}
@@ -276,6 +256,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn korean_names_are_strictly_sorted_and_lowercase() {
+        for pair in KOREAN_NAMES.windows(2) {
+            assert!(
+                pair[0].0 < pair[1].0,
+                "KOREAN_NAMES out of order or duplicated: {:?} vs {:?}",
+                pair[0].0,
+                pair[1].0
+            );
+        }
+        for (code, _) in KOREAN_NAMES {
+            assert_eq!(*code, code.to_ascii_lowercase());
+        }
+    }
+
+    #[test]
     fn regional_codes_share_a_family() {
         assert!(same_family("EN", "en-US"));
         assert!(same_family("PT-BR", "pt-PT"));
@@ -286,12 +281,15 @@ mod tests {
 
     #[test]
     fn prepared_list_has_no_duplicates_and_is_sorted() {
-        let languages = prepare(vec![
-            TargetLanguage::new("ko", "Korean"),
-            TargetLanguage::new("de-DE", "German"),
-            TargetLanguage::new("de", "German"),
-            TargetLanguage::new("de-CH", "German (Swiss)"),
-        ]);
+        let languages = prepare(
+            vec![
+                TargetLanguage::new("ko", "Korean"),
+                TargetLanguage::new("de-DE", "German"),
+                TargetLanguage::new("de", "German"),
+                TargetLanguage::new("de-CH", "German (Swiss)"),
+            ],
+            Language::English,
+        );
         let codes = languages
             .iter()
             .map(|language| language.code.as_str())
@@ -301,35 +299,43 @@ mod tests {
 
     #[test]
     fn korean_interface_uses_korean_names_when_known() {
-        let korean =
-            |code, name| TargetLanguage::localized(code, name, Language::Korean).display_name;
+        let korean = |code, name| {
+            TargetLanguage::new(code, name)
+                .display_name(Language::Korean)
+                .to_owned()
+        };
         assert_eq!(korean("en-US", "English (American)"), "영어(미국)");
         assert_eq!(korean("xx", "Unknown"), "Unknown");
     }
 
     #[test]
     fn english_interface_uses_deepl_names() {
-        let language = TargetLanguage::localized("en-US", "English (American)", Language::English);
-        assert_eq!(language.display_name, "English (American)");
+        let language = TargetLanguage::new("en-US", "English (American)");
+        assert_eq!(
+            language.display_name(Language::English),
+            "English (American)"
+        );
     }
 
     #[test]
-    fn relocalized_lists_are_renamed_and_resorted() {
-        let english = prepare(vec![
-            TargetLanguage::localized("ko", "Korean", Language::English),
-            TargetLanguage::localized("de", "German", Language::English),
-        ]);
-        let korean = relocalize(&english, Language::Korean);
+    fn prepared_korean_lists_are_sorted_by_korean_name() {
+        let korean = prepare(
+            vec![
+                TargetLanguage::new("ko", "Korean"),
+                TargetLanguage::new("de", "German"),
+            ],
+            Language::Korean,
+        );
         let names = korean
             .iter()
-            .map(|language| language.display_name.as_str())
+            .map(|language| language.display_name(Language::Korean))
             .collect::<Vec<_>>();
         assert_eq!(names, ["독일어", "한국어"]);
     }
 
     #[test]
-    fn stored_languages_keep_only_the_deepl_name() {
-        let language = TargetLanguage::localized("ja", "Japanese", Language::Korean);
+    fn stored_languages_keep_only_code_and_name() {
+        let language = TargetLanguage::new("ja", "Japanese");
         let json = serde_json::to_string(&language).unwrap();
         assert_eq!(json, r#"{"code":"ja","name":"Japanese"}"#);
     }

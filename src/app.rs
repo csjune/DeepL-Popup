@@ -13,9 +13,9 @@ use crate::i18n::{self, InterfaceLanguage, Language};
 use crate::languages::{self, TargetLanguage};
 use crate::messages::Message;
 use crate::placement;
+use crate::platform::{self, PopupAnchor, SelectionCapture};
 use crate::settings::{self, Preferences};
 use crate::state::{self, AppState};
-use crate::windows_integration::{self, PopupAnchor, SelectionCapture};
 use crate::{MainWindow, SettingsWindow, TrayIcon};
 
 pub const LOST_FOCUS_CLOSE_DELAY: Duration = Duration::from_millis(50);
@@ -36,6 +36,7 @@ pub struct App {
     tray: slint::Weak<TrayIcon>,
     state: Arc<Mutex<AppState>>,
     request_serial: Arc<AtomicU64>,
+    languages_serial: Arc<AtomicU64>,
 }
 
 impl App {
@@ -51,6 +52,7 @@ impl App {
             tray: tray.as_weak(),
             state: Arc::new(Mutex::new(state)),
             request_serial: Arc::new(AtomicU64::new(0)),
+            languages_serial: Arc::new(AtomicU64::new(0)),
         }
     }
 
@@ -165,8 +167,9 @@ impl App {
                 if allow_target_switch
                     && let Some(source_language) = translation.detected_source_language.as_deref()
                     && languages::same_family(source_language, &target.code)
-                    && self.switch_target_away_from(source_language, target)
+                    && let Some(preferences) = self.switch_target_away_from(source_language, target)
                 {
+                    save_preferences(&preferences);
                     self.refresh_language_ui();
                     self.begin_translation(false);
                     return;
@@ -186,17 +189,23 @@ impl App {
         }
     }
 
-    /// Makes the fallback for `source_language` the target. Returns whether the
-    /// target changed.
-    fn switch_target_away_from(&self, source_language: &str, target: &TargetLanguage) -> bool {
+    /// Makes the fallback for `source_language` the target. Returns the updated
+    /// preferences when the target changed so the caller can save outside the lock.
+    fn switch_target_away_from(
+        &self,
+        source_language: &str,
+        target: &TargetLanguage,
+    ) -> Option<Preferences> {
         let mut state = self.state();
         let fallback = state.fallback_target(source_language).code.clone();
         if fallback.eq_ignore_ascii_case(&target.code) {
-            return false;
+            return None;
         }
-        state.add_suggested(&fallback);
-        state.save_preferences();
-        true
+        if state.add_suggested(&fallback) {
+            Some(state.preferences())
+        } else {
+            None
+        }
     }
 
     fn show_translation(&self, text: &str) {
@@ -222,7 +231,7 @@ impl App {
     }
 
     pub fn select_language(&self, code: &str) {
-        let changed = {
+        let (changed, preferences) = {
             let mut state = self.state();
             let Some(code) = state
                 .find_language(code)
@@ -232,9 +241,9 @@ impl App {
             };
             let changed = !state.target_language().code.eq_ignore_ascii_case(&code);
             state.add_suggested(&code);
-            state.save_preferences();
-            changed
+            (changed, state.preferences())
         };
+        save_preferences(&preferences);
         if let Some(popup) = self.popup.upgrade() {
             popup.set_language_search("".into());
         }
@@ -255,8 +264,7 @@ impl App {
             recommended.into_iter().chain(all).next()
         };
         if let Some(language) = first_match {
-            popup.invoke_reset_view();
-            self.fit_window_to_menu();
+            popup.invoke_close_menu();
             self.select_language(&language.code);
         }
     }
@@ -273,7 +281,7 @@ impl App {
                 recommended,
                 all,
                 target.code.clone(),
-                target.display_name.clone(),
+                target.display_name(state.language()).to_owned(),
             )
         };
         popup.set_recommended_languages(ModelRc::new(VecModel::from(recommended)));
@@ -293,7 +301,7 @@ impl App {
             eprintln!("failed to copy translation: clipboard owner window is unavailable");
             return;
         };
-        match windows_integration::copy_text(owner_window, &text) {
+        match platform::copy_text(owner_window, &text) {
             Ok(()) => self.hide_popup(),
             Err(error) => eprintln!("failed to copy translation: {error}"),
         }
@@ -311,6 +319,7 @@ impl App {
             );
             return;
         };
+        let request_id = self.request_serial.load(Ordering::SeqCst);
         let (source_window, translation, anchor) = {
             let state = self.state();
             let Some(translation) = state.translation().map(str::to_owned) else {
@@ -325,14 +334,15 @@ impl App {
         self.hide_popup();
         let app = self.clone();
         thread::spawn(move || {
-            if let Err(error) = windows_integration::replace_selected_text(
-                owner_window,
-                source_window,
-                &translation,
-            ) {
+            if let Err(error) =
+                platform::replace_selected_text(owner_window, source_window, &translation)
+            {
                 // Like the original, bring the popup back with the translation
                 // and say briefly why replacing did not work.
                 let _ = slint::invoke_from_event_loop(move || {
+                    if app.request_serial.load(Ordering::SeqCst) != request_id {
+                        return;
+                    }
                     app.show_popup(anchor);
                     if let Some(popup) = app.popup.upgrade() {
                         popup.set_notification(error.into());
@@ -351,7 +361,7 @@ impl App {
             popup.set_error_visible(false);
             popup.set_result_text("".into());
         }
-        self.show_popup(windows_integration::current_anchor());
+        self.show_popup(platform::current_anchor());
     }
 
     pub fn show_popup(&self, anchor: PopupAnchor) {
@@ -409,6 +419,7 @@ impl App {
         let size = window.size().to_logical(scale_factor);
         let base_height = size.height - popup.get_menu_extra();
         let mut position = window.position();
+        let work_area = placement::work_area_for_window(window);
         let fit = {
             let mut state = self.state();
             // Undo the upward shift of a previous opening first.
@@ -418,13 +429,7 @@ impl App {
             } else {
                 0.0
             };
-            let fit = placement::fit_menu(
-                needed,
-                base_height,
-                position.y,
-                state.last_anchor.work_area,
-                scale_factor,
-            );
+            let fit = placement::fit_menu(needed, base_height, position.y, work_area, scale_factor);
             state.menu_shift = fit.shift;
             fit
         };
@@ -438,7 +443,7 @@ impl App {
     /// Shows the app's own text and the language names in `language`.
     pub fn apply_interface_language(&self, language: Language) {
         i18n::set(language);
-        self.state().relocalize_languages(language);
+        self.state().set_language(language);
         if let Some(popup) = self.popup.upgrade() {
             popup.set_placeholder_text(Message::Placeholder.text().into());
         }
@@ -449,19 +454,31 @@ impl App {
         let Some(settings_window) = self.settings.upgrade() else {
             return;
         };
-        {
+        let (api_key, use_free_api, interface_language, startup_message) = {
             let state = self.state();
-            settings_window.set_api_key(state.api_key.as_str().into());
-            settings_window.set_free_api(state.use_free_api);
-            settings_window.set_interface_language(state.interface_language.index());
-        }
-        settings_window.set_launch_at_startup(windows_integration::launch_at_startup());
-        settings_window.set_message(message.unwrap_or_default().into());
+            (
+                state.api_key.clone(),
+                state.use_free_api,
+                state.interface_language,
+                state.startup_settings_message.clone(),
+            )
+        };
+        let shown_message = message
+            .map(str::to_owned)
+            .or(startup_message)
+            .unwrap_or_default();
+
+        settings_window.set_api_key(api_key.into());
+        settings_window.set_free_api(use_free_api);
+        settings_window.set_interface_language(interface_language.index());
+        settings_window.set_launch_at_startup(platform::launch_at_startup());
+        settings_window.set_message(shown_message.into());
         self.apply_theme();
         if let Err(error) = settings_window.show() {
             eprintln!("failed to show settings window: {error}");
             return;
         }
+        placement::center_in_work_area(settings_window.window(), anchor.work_area);
         placement::center_in_work_area(settings_window.window(), anchor.work_area);
         placement::activate_window(settings_window.window());
         settings_window.invoke_focus_key();
@@ -489,13 +506,12 @@ impl App {
             settings_window.set_message(Message::EnterApiKey.text().into());
             return;
         }
-        // Rewriting the entry also keeps its path current if the app was moved.
-        if let Err(error) = windows_integration::set_launch_at_startup(launch_at_startup) {
-            settings_window.set_message(error.into());
+        if !settings::is_valid_api_key(api_key) {
+            settings_window.set_message(Message::ApiKeyInvalidChars.text().into());
             return;
         }
 
-        let (previous, candidate) = {
+        let (previous, previous_api_key, candidate, credentials_changed) = {
             let state = self.state();
             let previous = state.preferences();
             let mut candidate = Preferences::new(
@@ -504,13 +520,22 @@ impl App {
                 previous.target_languages.clone(),
             );
             candidate.interface_language = interface_language;
-            (previous, candidate)
+            let credentials_changed = state.api_key != api_key || state.use_free_api != free_api;
+            (
+                previous,
+                state.api_key.clone(),
+                candidate,
+                credentials_changed,
+            )
         };
+
         if let Err(error) = candidate.save() {
             settings_window.set_message(error.into());
             return;
         }
-        if let Err(error) = settings::save_api_key(api_key) {
+        if api_key != previous_api_key
+            && let Err(error) = settings::save_api_key(api_key)
+        {
             let message = match previous.save() {
                 Ok(()) => error,
                 Err(rollback_error) => Message::RollbackFailed {
@@ -522,15 +547,36 @@ impl App {
             settings_window.set_message(message.into());
             return;
         }
+        if let Err(error) = platform::set_launch_at_startup(launch_at_startup) {
+            let mut rollback_error = previous.save().err();
+            if rollback_error.is_none()
+                && api_key != previous_api_key
+                && !previous_api_key.is_empty()
+                && let Err(key_error) = settings::save_api_key(&previous_api_key)
+            {
+                rollback_error = Some(key_error);
+            }
+            let message = match rollback_error {
+                None => error,
+                Some(rollback_error) => Message::RollbackFailed {
+                    error,
+                    rollback_error,
+                }
+                .text(),
+            };
+            settings_window.set_message(message.into());
+            return;
+        }
 
         let (retranslate, anchor) = {
             let mut state = self.state();
-            if state.api_key != api_key || state.use_free_api != free_api {
+            if credentials_changed {
                 state.clear_translations();
             }
             state.api_key = api_key.to_owned();
             state.use_free_api = free_api;
             state.interface_language = interface_language;
+            state.startup_settings_message = None;
             (
                 !state.source_text.is_empty() && state.translation().is_none(),
                 state.last_anchor,
@@ -542,7 +588,9 @@ impl App {
         if language != i18n::current() {
             self.apply_interface_language(language);
         }
-        self.refresh_target_languages();
+        if credentials_changed {
+            self.refresh_target_languages();
+        }
 
         if retranslate {
             self.show_popup(anchor);
@@ -559,6 +607,7 @@ impl App {
             return;
         }
 
+        let request_id = self.languages_serial.fetch_add(1, Ordering::SeqCst) + 1;
         let app = self.clone();
         thread::spawn(move || {
             let languages = match deepl::target_languages(&api_key, use_free_api) {
@@ -569,14 +618,18 @@ impl App {
                 }
             };
             let _ = slint::invoke_from_event_loop(move || {
-                {
+                if app.languages_serial.load(Ordering::SeqCst) != request_id {
+                    return;
+                }
+                let preferences = {
                     let mut state = app.state();
                     if state.api_key != api_key || state.use_free_api != use_free_api {
                         return;
                     }
                     state.set_languages(languages);
-                    state.save_preferences();
-                }
+                    state.preferences()
+                };
+                save_preferences(&preferences);
                 app.refresh_language_ui();
             });
         });
@@ -586,18 +639,18 @@ impl App {
     /// theme for the tray icon.
     pub fn apply_theme(&self) {
         if let Some(tray) = self.tray.upgrade() {
-            let dark_taskbar = windows_integration::windows_system_dark_mode();
+            let dark_taskbar = platform::windows_system_dark_mode();
             // The tray menu belongs to the taskbar, so it follows the taskbar theme.
-            windows_integration::set_menu_dark_mode(dark_taskbar);
+            platform::set_menu_dark_mode(dark_taskbar);
             if tray.get_dark_taskbar() != dark_taskbar {
                 tray.set_dark_taskbar(dark_taskbar);
             }
-            let icon_size = windows_integration::small_icon_size();
+            let icon_size = platform::small_icon_size();
             if tray.get_icon_size() != icon_size {
                 tray.set_icon_size(icon_size);
             }
         }
-        let dark_mode = windows_integration::windows_app_dark_mode();
+        let dark_mode = platform::windows_app_dark_mode();
         if let Some(popup) = self.popup.upgrade()
             && popup.get_dark_mode() != dark_mode
         {
@@ -631,7 +684,7 @@ impl App {
             let app = self.clone();
             Timer::single_shot(TRIM_DELAY, move || {
                 if app.visible_windows() == (false, false) {
-                    windows_integration::trim_working_set();
+                    platform::trim_working_set();
                 }
             });
         }
@@ -643,12 +696,12 @@ impl App {
                 // Fallback for when Windows refuses to give the popup focus: a
                 // click outside the popup still closes it.
                 let app = self.clone();
-                let was_down = Cell::new(windows_integration::left_button_down());
+                let was_down = Cell::new(platform::left_button_down());
                 timer.start(
                     TimerMode::Repeated,
                     OUTSIDE_CLICK_POLL_INTERVAL,
                     move || {
-                        let is_down = windows_integration::left_button_down();
+                        let is_down = platform::left_button_down();
                         if is_down
                             && !was_down.get()
                             && let Some(popup) = app.popup.upgrade()
@@ -661,5 +714,11 @@ impl App {
                 );
             }
         });
+    }
+}
+
+fn save_preferences(preferences: &Preferences) {
+    if let Err(error) = preferences.save() {
+        eprintln!("failed to save preferences: {error}");
     }
 }

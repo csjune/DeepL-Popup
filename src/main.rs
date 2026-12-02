@@ -6,9 +6,9 @@ mod i18n;
 mod languages;
 mod messages;
 mod placement;
+mod platform;
 mod settings;
 mod state;
-mod windows_integration;
 
 #[cfg(windows)]
 use slint::winit_030::winit::event::WindowEvent;
@@ -25,8 +25,8 @@ use state::AppState;
 slint::include_modules!();
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Skia draws on the CPU here. Since Slint 1.18 its GPU path on Windows goes
-    // through wgpu, which holds about 90 MB more for this small popup.
+    // Skia renders on the CPU here (`renderer-skia-software`) so this small
+    // tray popup avoids GPU context overhead and keeps memory usage low.
     let backend = slint::BackendSelector::new()
         .backend_name("winit".into())
         .renderer_name("skia-software".into());
@@ -45,24 +45,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // The language comes first so every message after this is in it.
     let preferences = Preferences::load();
-    i18n::set(preferences.interface_language.resolve());
+    let language = preferences.interface_language.resolve();
+    i18n::set(language);
 
-    let api_key_result = settings::load_api_key();
+    let (api_key, startup_settings_message) = match settings::load_api_key() {
+        Ok(api_key) => (api_key.unwrap_or_default(), None),
+        Err(error) => (String::new(), Some(error)),
+    };
     let state = AppState::new(
-        api_key_result
-            .as_ref()
-            .ok()
-            .and_then(Clone::clone)
-            .unwrap_or_default(),
+        api_key,
         preferences,
-        windows_integration::current_anchor(),
+        platform::current_anchor(),
+        language,
+        startup_settings_message,
     );
     let app = App::new(&popup, &settings_window, &tray, state);
     app.apply_theme();
-    app.apply_interface_language(i18n::current());
-    if let Err(error) = api_key_result {
-        settings_window.set_message(error.into());
-    }
+    app.apply_interface_language(language);
 
     connect_popup(&popup, &app);
     connect_settings(&settings_window, &app);
@@ -70,8 +69,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let hotkey_listener = {
         let app = app.clone();
-        windows_integration::start_hotkey_listener(move |capture_result| {
-            let fallback_anchor = windows_integration::current_anchor();
+        platform::start_hotkey_listener(move |capture_result| {
+            let fallback_anchor = platform::current_anchor();
             let app = app.clone();
             let _ = slint::invoke_from_event_loop(move || {
                 app.handle_capture(capture_result, fallback_anchor);
@@ -86,14 +85,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 &error,
                 false,
             );
-            app.show_popup(windows_integration::current_anchor());
+            app.show_popup(platform::current_anchor());
             None
         }
     };
 
     {
         let app = app.clone();
-        windows_integration::watch_theme_changes(move || {
+        platform::watch_theme_changes(move || {
             let app = app.clone();
             let _ = slint::invoke_from_event_loop(move || app.apply_theme());
         });
@@ -143,7 +142,7 @@ fn connect_popup(popup: &MainWindow, app: &App) {
     let handler = app.clone();
     popup.on_settings_requested(move || {
         handler.hide_popup();
-        handler.open_settings(windows_integration::current_anchor(), None);
+        handler.open_settings(platform::current_anchor(), None);
     });
     let handler = app.clone();
     popup.on_menu_toggled(move || handler.fit_window_to_menu());
@@ -189,7 +188,7 @@ fn connect_settings(settings_window: &SettingsWindow, app: &App) {
 
 fn connect_tray(tray: &TrayIcon, app: &App) {
     tray.on_menu_requested(|| {
-        if let Err(error) = windows_integration::show_tray_menu() {
+        if let Err(error) = platform::show_tray_menu() {
             eprintln!("failed to show tray menu: {error}");
         }
     });
@@ -198,7 +197,7 @@ fn connect_tray(tray: &TrayIcon, app: &App) {
     let handler = app.clone();
     tray.on_settings_requested(move || {
         handler.hide_popup();
-        handler.open_settings(windows_integration::current_anchor(), None);
+        handler.open_settings(platform::current_anchor(), None);
     });
     tray.on_quit_requested(|| {
         let _ = slint::quit_event_loop();

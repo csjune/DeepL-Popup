@@ -3,7 +3,7 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use reqwest::blocking::{Client, RequestBuilder};
-use reqwest::header::AUTHORIZATION;
+use reqwest::header::{AUTHORIZATION, HeaderValue};
 use serde::{Deserialize, Serialize};
 
 use crate::languages::TargetLanguage;
@@ -23,10 +23,11 @@ pub struct Translation {
     pub detected_source_language: Option<String>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum TranslateError {
     EmptyText,
     TextTooLarge,
+    InvalidApiKey,
     Request(String),
     Api { status: u16, message: String },
     InvalidResponse,
@@ -43,7 +44,8 @@ pub struct ErrorPresentation {
 impl TranslateError {
     pub fn presentation(&self) -> ErrorPresentation {
         let (title, needs_settings) = match self {
-            Self::Api {
+            Self::InvalidApiKey
+            | Self::Api {
                 status: 401 | 403, ..
             } => (Message::CheckApiKeyTitle, true),
             Self::Api { status: 456, .. } => (Message::QuotaReachedTitle, false),
@@ -60,6 +62,7 @@ impl TranslateError {
         match self {
             Self::EmptyText => Message::NoSelectedText,
             Self::TextTooLarge => Message::TextTooLong,
+            Self::InvalidApiKey => Message::InvalidApiKey,
             Self::Request(message) => Message::ConnectionFailed {
                 message: message.clone(),
             },
@@ -185,10 +188,20 @@ fn endpoint(use_free_api: bool, path: &str) -> String {
     format!("{base}{path}")
 }
 
+fn auth_header(auth_key: &str) -> Result<HeaderValue, TranslateError> {
+    let trimmed = auth_key.trim();
+    if trimmed.is_empty() {
+        return Err(TranslateError::InvalidApiKey);
+    }
+    HeaderValue::from_str(&format!("DeepL-Auth-Key {trimmed}"))
+        .map_err(|_| TranslateError::InvalidApiKey)
+}
+
 /// Sends an authenticated request and returns the body of a successful response.
 fn send(request: RequestBuilder, auth_key: &str) -> Result<String, TranslateError> {
+    let header = auth_header(auth_key)?;
     let response = request
-        .header(AUTHORIZATION, format!("DeepL-Auth-Key {}", auth_key.trim()))
+        .header(AUTHORIZATION, header)
         .send()
         .map_err(|error| TranslateError::Request(error.to_string()))?;
     let status = response.status();
@@ -199,15 +212,23 @@ fn send(request: RequestBuilder, auth_key: &str) -> Result<String, TranslateErro
     if status.is_success() {
         return Ok(body);
     }
-    let message = serde_json::from_str::<ErrorPayload>(&body)
+    Err(error_from_response(status.as_u16(), &body))
+}
+
+fn error_from_response(status: u16, body: &str) -> TranslateError {
+    if status == 413 {
+        return TranslateError::TextTooLarge;
+    }
+    let message = serde_json::from_str::<ErrorPayload>(body)
         .ok()
         .and_then(|payload| payload.message)
         .unwrap_or_default();
-    Err(TranslateError::Api {
-        status: status.as_u16(),
+    TranslateError::Api {
+        status,
         message: truncate_message(&message),
-    })
+    }
 }
+
 fn parse_target_languages(body: &str) -> Result<Vec<TargetLanguage>, TranslateError> {
     let payload: Vec<LanguagePayload> =
         serde_json::from_str(body).map_err(|_| TranslateError::InvalidResponse)?;
@@ -273,5 +294,18 @@ mod tests {
                 TargetLanguage::new("de-CH", "German (Swiss)"),
             ]
         );
+    }
+
+    #[test]
+    fn http_413_maps_to_text_too_large() {
+        assert_eq!(error_from_response(413, ""), TranslateError::TextTooLarge);
+    }
+
+    #[test]
+    fn invalid_header_characters_map_to_invalid_api_key() {
+        assert_eq!(auth_header("bad\nkey"), Err(TranslateError::InvalidApiKey));
+        assert_eq!(auth_header("한글키"), Err(TranslateError::InvalidApiKey));
+        assert_eq!(auth_header("   "), Err(TranslateError::InvalidApiKey));
+        assert!(auth_header("valid-key:fx").is_ok());
     }
 }
