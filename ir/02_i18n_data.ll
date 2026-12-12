@@ -1,25 +1,22 @@
 ; 02_i18n_data.ll -- Interface language state, EN/KO UI & Message catalogs,
 ; 125 sorted KOREAN_NAMES entries with binary search, and 20 FALLBACK_LANGUAGES.
 
-target datalayout = "e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
-target triple = "x86_64-pc-windows-msvc"
-
 %struct.CodeNamePair = type { ptr, ptr }
 
 declare dllimport i16 @GetUserDefaultUILanguage()
-declare i32 @str_cmp_icase(ptr, ptr)
-declare i32 @wstr_len(ptr)
-declare i32 @wstr_copy(ptr, i32, ptr)
-declare i32 @wstr_append(ptr, i32, ptr)
-declare i32 @wstr_from_u32(ptr, i32, i32)
+declare i32 @lml_str_cmp_icase(ptr, ptr)
+declare i32 @lml_wstr_len(ptr)
+declare i32 @lml_wstr_copy(ptr, i32, ptr)
+declare i32 @lml_wstr_append(ptr, i32, ptr)
+declare i32 @lml_wstr_from_u32(ptr, i32, i32)
 
 ; ============================================================================
 ; Version strings (verified by CI against deepl-popup.rc)
 ; ============================================================================
 
-@s_dp_ver = dso_local constant [5 x i16] [i16 118, i16 48, i16 46, i16 50, i16 0], align 2 ; "v0.2"
-@s_dp_app_ver = dso_local constant [17 x i16] [i16 68, i16 101, i16 101, i16 112, i16 76, i16 32, i16 80, i16 111, i16 112, i16 117, i16 112, i16 32, i16 118, i16 48, i16 46, i16 50, i16 0], align 2 ; "DeepL Popup v0.2"
-@s_dp_tray_tip = dso_local constant [27 x i16] [i16 68, i16 101, i16 101, i16 112, i16 76, i16 32, i16 80, i16 111, i16 112, i16 117, i16 112, i16 32, i16 118, i16 48, i16 46, i16 50, i16 32, i16 183, i16 32, i16 67, i16 116, i16 114, i16 108, i16 43, i16 70, i16 57, i16 0], align 2 ; "DeepL Popup v0.2 · Ctrl+F9"
+@s_dp_ver = dso_local constant [5 x i16] [i16 118, i16 48, i16 46, i16 51, i16 0], align 2 ; "v0.3"
+@s_dp_app_ver = dso_local constant [17 x i16] [i16 68, i16 101, i16 101, i16 112, i16 76, i16 32, i16 80, i16 111, i16 112, i16 117, i16 112, i16 32, i16 118, i16 48, i16 46, i16 51, i16 0], align 2 ; "DeepL Popup v0.3"
+@s_dp_tray_tip = dso_local constant [27 x i16] [i16 68, i16 101, i16 101, i16 112, i16 76, i16 32, i16 80, i16 111, i16 112, i16 117, i16 112, i16 32, i16 118, i16 48, i16 46, i16 51, i16 32, i16 183, i16 32, i16 67, i16 116, i16 114, i16 108, i16 43, i16 70, i16 57, i16 0], align 2 ; "DeepL Popup v0.3 · Ctrl+F9"
 
 ; Current active UI language (0 = English, 1 = Korean)
 @g_i18n_lang = internal global i32 0, align 4
@@ -258,7 +255,7 @@ entry:
 
 do_static:
   %sp = call ptr @msg_static_w(i32 %id, i32 %lang)
-  %sn = call i32 @wstr_copy(ptr %out_buf, i32 %out_cap, ptr %sp)
+  %sn = call i32 @lml_wstr_copy(ptr %out_buf, i32 %out_cap, ptr %sp)
   ret i32 %sn
 
 dispatch:
@@ -279,42 +276,42 @@ dispatch:
 
 m_conn:
   %p30 = select i1 %is_ko, ptr @fmt_conn_ko, ptr @fmt_conn_en
-  %n30a = call i32 @wstr_copy(ptr %out_buf, i32 %out_cap, ptr %p30)
-  %n30b = call i32 @wstr_append(ptr %out_buf, i32 %out_cap, ptr %arg1)
-  %n30c = call i32 @wstr_append(ptr %out_buf, i32 %out_cap, ptr @w_rparen)
+  %n30a = call i32 @lml_wstr_copy(ptr %out_buf, i32 %out_cap, ptr %p30)
+  %n30b = call i32 @lml_wstr_append(ptr %out_buf, i32 %out_cap, ptr %arg1)
+  %n30c = call i32 @lml_wstr_append(ptr %out_buf, i32 %out_cap, ptr @w_rparen)
   ret i32 %n30c
 
 m_server:
   %p31 = select i1 %is_ko, ptr @fmt_server_ko, ptr @fmt_server_en
-  %n31a = call i32 @wstr_copy(ptr %out_buf, i32 %out_cap, ptr %p31)
-  %a1_len = call i32 @wstr_len(ptr %arg1)
+  %n31a = call i32 @lml_wstr_copy(ptr %out_buf, i32 %out_cap, ptr %p31)
+  %a1_len = call i32 @lml_wstr_len(ptr %arg1)
   %has_a1 = icmp sgt i32 %a1_len, 0
   br i1 %has_a1, label %m_server_msg, label %m_server_plain
 m_server_msg:
-  %n31b = call i32 @wstr_append(ptr %out_buf, i32 %out_cap, ptr %arg1)
-  %n31c = call i32 @wstr_append(ptr %out_buf, i32 %out_cap, ptr @w_comma_http)
+  %n31b = call i32 @lml_wstr_append(ptr %out_buf, i32 %out_cap, ptr %arg1)
+  %n31c = call i32 @lml_wstr_append(ptr %out_buf, i32 %out_cap, ptr @w_comma_http)
   br label %m_server_num
 m_server_plain:
-  %n31d = call i32 @wstr_append(ptr %out_buf, i32 %out_cap, ptr @w_http_pfx)
+  %n31d = call i32 @lml_wstr_append(ptr %out_buf, i32 %out_cap, ptr @w_http_pfx)
   br label %m_server_num
 m_server_num:
-  %nn = call i32 @wstr_from_u32(ptr %num, i32 16, i32 %status)
-  %n31e = call i32 @wstr_append(ptr %out_buf, i32 %out_cap, ptr %num)
-  %n31f = call i32 @wstr_append(ptr %out_buf, i32 %out_cap, ptr @w_rparen)
+  %nn = call i32 @lml_wstr_from_u32(ptr %num, i32 16, i32 %status)
+  %n31e = call i32 @lml_wstr_append(ptr %out_buf, i32 %out_cap, ptr %num)
+  %n31f = call i32 @lml_wstr_append(ptr %out_buf, i32 %out_cap, ptr @w_rparen)
   ret i32 %n31f
 
 m_rollback:
   %p32 = select i1 %is_ko, ptr @fmt_rollback_ko, ptr @fmt_rollback_en
-  %n32a = call i32 @wstr_copy(ptr %out_buf, i32 %out_cap, ptr %arg1)
-  %n32b = call i32 @wstr_append(ptr %out_buf, i32 %out_cap, ptr %p32)
-  %n32c = call i32 @wstr_append(ptr %out_buf, i32 %out_cap, ptr %arg2)
+  %n32a = call i32 @lml_wstr_copy(ptr %out_buf, i32 %out_cap, ptr %arg1)
+  %n32b = call i32 @lml_wstr_append(ptr %out_buf, i32 %out_cap, ptr %p32)
+  %n32c = call i32 @lml_wstr_append(ptr %out_buf, i32 %out_cap, ptr %arg2)
   ret i32 %n32c
 
 m_hk_reg:
   %p33 = select i1 %is_ko, ptr @fmt_hk_reg_ko, ptr @fmt_hk_reg_en
-  %n33a = call i32 @wstr_copy(ptr %out_buf, i32 %out_cap, ptr %p33)
-  %n33b = call i32 @wstr_append(ptr %out_buf, i32 %out_cap, ptr %arg1)
-  %n33c = call i32 @wstr_append(ptr %out_buf, i32 %out_cap, ptr @w_rparen)
+  %n33a = call i32 @lml_wstr_copy(ptr %out_buf, i32 %out_cap, ptr %p33)
+  %n33b = call i32 @lml_wstr_append(ptr %out_buf, i32 %out_cap, ptr %arg1)
+  %n33c = call i32 @lml_wstr_append(ptr %out_buf, i32 %out_cap, ptr @w_rparen)
   ret i32 %n33c
 
 m_hk_thr:
@@ -324,12 +321,12 @@ m_hk_init:
   %p35 = select i1 %is_ko, ptr @fmt_hk_init_ko, ptr @fmt_hk_init_en
   br label %pfx_arg1
 m_clip:
-  %c_len = call i32 @wstr_len(ptr %arg1)
+  %c_len = call i32 @lml_wstr_len(ptr %arg1)
   %c_empty = icmp eq i32 %c_len, 0
   br i1 %c_empty, label %m_clip_plain, label %m_clip_err
 m_clip_plain:
   %cp = call ptr @msg_static_w(i32 28, i32 %lang)
-  %cn = call i32 @wstr_copy(ptr %out_buf, i32 %out_cap, ptr %cp)
+  %cn = call i32 @lml_wstr_copy(ptr %out_buf, i32 %out_cap, ptr %cp)
   ret i32 %cn
 m_clip_err:
   %p36 = select i1 %is_ko, ptr @fmt_clip_ko, ptr @fmt_clip_en
@@ -354,12 +351,12 @@ pfx_arg1:
   %pfx = phi ptr [ %p34, %m_hk_thr ], [ %p35, %m_hk_init ], [ %p36, %m_clip_err ],
                  [ %p37, %m_set_dir ], [ %p38, %m_set_ser ], [ %p39, %m_set_save ],
                  [ %p40, %m_key_read ], [ %p41, %m_key_store ]
-  %na = call i32 @wstr_copy(ptr %out_buf, i32 %out_cap, ptr %pfx)
-  %nb = call i32 @wstr_append(ptr %out_buf, i32 %out_cap, ptr %arg1)
+  %na = call i32 @lml_wstr_copy(ptr %out_buf, i32 %out_cap, ptr %pfx)
+  %nb = call i32 @lml_wstr_append(ptr %out_buf, i32 %out_cap, ptr %arg1)
   ret i32 %nb
 
 unknown:
-  %u = call i32 @wstr_copy(ptr %out_buf, i32 %out_cap, ptr @w_empty_str)
+  %u = call i32 @lml_wstr_copy(ptr %out_buf, i32 %out_cap, ptr @w_empty_str)
   ret i32 %u
 }
 
@@ -766,7 +763,7 @@ probe:
   %entry_p = getelementptr %struct.CodeNamePair, ptr @g_korean_names, i64 %mid64
   %key_p = getelementptr %struct.CodeNamePair, ptr %entry_p, i32 0, i32 0
   %key = load ptr, ptr %key_p, align 8
-  %cmp = call i32 @str_cmp_icase(ptr %key, ptr %code_utf8)
+  %cmp = call i32 @lml_str_cmp_icase(ptr %key, ptr %code_utf8)
   %is_eq = icmp eq i32 %cmp, 0
   br i1 %is_eq, label %found, label %branch
 branch:

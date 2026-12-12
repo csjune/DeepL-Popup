@@ -1,8 +1,5 @@
-; test_runner.ll -- Standalone zero-CRT console test runner for DeepL-Popup LLVM IR.
+; test_runner.ll -- Standalone console test runner for DeepL-Popup LLVM IR.
 ; Links against 01..08 .bc + deepl-popup.res (excluding 09_tray_main.bc).
-
-target datalayout = "e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
-target triple = "x86_64-pc-windows-msvc"
 
 %struct.ByteBuf = type { ptr, i32, i32 }
 %struct.WorkArea = type { i32, i32, i32, i32, float }
@@ -14,30 +11,30 @@ target triple = "x86_64-pc-windows-msvc"
 %struct.Canvas = type { ptr, i32, i32, i32, i32, i32, i32, i32 }
 
 ; External functions under test
-declare ptr @dp_alloc_zero(i64)
-declare void @dp_free(ptr)
-declare void @buf_init(ptr)
-declare void @buf_free(ptr)
-declare i32 @buf_push_cstr(ptr, ptr)
-declare i32 @buf_push_u32_dec(ptr, i32)
-declare float @dp_fmin(float, float)
-declare float @dp_fmax(float, float)
-declare float @dp_fclamp(float, float, float)
-declare i32 @dp_iclamp(i32, i32, i32)
-declare i32 @dp_floor_i32(float)
-declare i32 @dp_ceil_i32(float)
-declare i32 @dp_round_i32(float)
-declare i32 @str_len(ptr)
-declare i32 @str_eq(ptr, ptr)
-declare i32 @str_eq_icase(ptr, ptr)
-declare i32 @str_copy(ptr, i32, ptr)
-declare void @str_trim_inplace(ptr)
-declare i32 @wstr_len(ptr)
-declare i32 @wstr_eq(ptr, ptr)
-declare i32 @wstr_find_icase(ptr, ptr)
-declare i32 @wstr_is_blank(ptr)
-declare i32 @utf8_to_utf16_buf(ptr, i32, ptr, i32)
-declare i32 @utf16_to_utf8_buf(ptr, i32, ptr, i32)
+declare ptr @lml_alloc_zero(i64)
+declare void @lml_free(ptr)
+declare void @lml_buf_init(ptr)
+declare void @lml_buf_free(ptr)
+declare i32 @lml_buf_push_cstr(ptr, ptr)
+declare i32 @lml_buf_push_u32_dec(ptr, i32)
+declare float @lml_fmin(float, float)
+declare float @lml_fmax(float, float)
+declare float @lml_fclamp(float, float, float)
+declare i32 @lml_iclamp(i32, i32, i32)
+declare i32 @lml_floor_i32(float)
+declare i32 @lml_ceil_i32(float)
+declare i32 @lml_round_i32(float)
+declare i32 @lml_str_len(ptr)
+declare i32 @lml_str_eq(ptr, ptr)
+declare i32 @lml_str_eq_icase(ptr, ptr)
+declare i32 @lml_str_copy(ptr, i32, ptr)
+declare void @lml_str_trim_inplace(ptr)
+declare i32 @lml_wstr_len(ptr)
+declare i32 @lml_wstr_eq(ptr, ptr)
+declare i32 @lml_wstr_find_icase(ptr, ptr)
+declare i32 @lml_wstr_is_blank(ptr)
+declare i32 @lml_utf8_to_utf16_buf(ptr, i32, ptr, i32)
+declare i32 @lml_utf16_to_utf8_buf(ptr, i32, ptr, i32)
 
 declare i32 @i18n_resolve(i32)
 declare i32 @i18n_current()
@@ -47,7 +44,7 @@ declare ptr @msg_static_w(i32, i32)
 declare i32 @msg_format_w(i32, i32, ptr, ptr, i32, ptr, i32)
 declare ptr @lang_korean_name_w(ptr)
 
-declare i32 @json_append_escaped_string(ptr, ptr, i32)
+declare i32 @lml_json_append_escaped_string(ptr, ptr, i32)
 declare i32 @json_build_translate_request(ptr, ptr, i32, ptr)
 declare i32 @json_parse_translate_response(ptr, i32, ptr, ptr, i32)
 declare i32 @json_parse_languages_response(ptr, i32, ptr, i32)
@@ -73,23 +70,24 @@ declare void @place_center(ptr, float, float, ptr, ptr, ptr, ptr)
 
 declare i32 @plat_paste_succeeded(ptr, ptr)
 
-declare i32 @render_color_to_colorref(i32)
-declare i32 @render_blend_pixel(i32, i32, float, float)
-declare float @render_rounded_box_sdf(float, float, float)
+declare i32 @lml_color_to_colorref(i32)
+declare i32 @lml_blend_pixel(i32, i32, float, float)
+declare float @lml_rounded_box_sdf(float, float, float)
 declare void @theme_build(ptr, i32)
 declare i32 @theme_rgb(ptr, i32)
 declare ptr @render_get_font(i32, i32)
 declare ptr @render_begin_frame(i32, i32, i32, ptr)
-declare void @canvas_clear(ptr, i32)
-declare void @canvas_fill_rrect(ptr, float, float, float, float, float, i32, float)
-declare void @canvas_stroke_rrect(ptr, float, float, float, float, float, float, i32, float)
+declare void @lml_canvas_clear(ptr, i32)
+declare void @lml_canvas_fill_rrect(ptr, float, float, float, float, float, i32, float)
+declare void @lml_canvas_stroke_rrect(ptr, float, float, float, float, float, float, i32, float)
 declare void @canvas_draw_spinner(ptr, float, float, float, float, i32, i32)
 declare void @canvas_draw_resize_grip(ptr, float, float, float, i32)
 declare void @render_destroy()
 
-; Win32 console & resource imports
-declare dllimport ptr @GetStdHandle(i32)
-declare dllimport i32 @WriteFile(ptr, ptr, i32, ptr, ptr)
+; lml/test & Win32 resource imports
+declare void @lml_test_reset()
+declare void @lml_test_record(ptr, i32)
+declare i32 @lml_test_finish()
 declare dllimport void @ExitProcess(i32)
 declare dllimport ptr @GetModuleHandleW(ptr)
 declare dllimport ptr @LoadImageW(ptr, ptr, i32, i32, i32, i32)
@@ -113,18 +111,9 @@ define dso_local void @app_on_settings_cancel() { ret void }
 ; Test Harness Globals & Constants
 ; ============================================================================
 
-@g_pass = internal global i32 0, align 4
-@g_fail = internal global i32 0, align 4
 @g_prefs_a = internal global %struct.Preferences zeroinitializer, align 4
 @g_prefs_b = internal global %struct.Preferences zeroinitializer, align 4
 @g_langs_tmp = internal global [16 x %struct.LangEntry] zeroinitializer, align 2
-
-@s_ok_pfx = private unnamed_addr constant [8 x i8] c"  PASS \00", align 1
-@s_fail_pfx = private unnamed_addr constant [8 x i8] c"  FAIL \00", align 1
-@s_nl = private unnamed_addr constant [3 x i8] c"\0D\0A\00", align 1
-@s_sum1 = private unnamed_addr constant [10 x i8] c"Summary: \00", align 1
-@s_sum2 = private unnamed_addr constant [10 x i8] c" passed, \00", align 1
-@s_sum3 = private unnamed_addr constant [10 x i8] c" failed\0D\0A\00", align 1
 
 ; Test names
 @t_math = private unnamed_addr constant [13 x i8] c"runtime_math\00", align 1
@@ -177,33 +166,9 @@ define dso_local void @app_on_settings_cancel() { ret void }
 @w_paste_c = private unnamed_addr constant [5 x i16] [i16 110, i16 111, i16 112, i16 101, i16 0], align 2 ; "nope"
 @w_cached_txt = private unnamed_addr constant [5 x i16] [i16 68, i16 111, i16 110, i16 101, i16 0], align 2 ; "Done"
 
-define internal void @print_cstr(ptr %s) {
-  %wr = alloca i32, align 4
-  %h = call ptr @GetStdHandle(i32 -11) ; STD_OUTPUT_HANDLE
-  %n = call i32 @str_len(ptr %s)
-  %r = call i32 @WriteFile(ptr %h, ptr %s, i32 %n, ptr %wr, ptr null)
-  ret void
-}
-
 define internal void @record(ptr %name, i32 %ok) {
 entry:
-  %is_ok = icmp ne i32 %ok, 0
-  br i1 %is_ok, label %pass, label %fail
-pass:
-  %p = load i32, ptr @g_pass, align 4
-  %p1 = add i32 %p, 1
-  store i32 %p1, ptr @g_pass, align 4
-  call void @print_cstr(ptr @s_ok_pfx)
-  call void @print_cstr(ptr %name)
-  call void @print_cstr(ptr @s_nl)
-  ret void
-fail:
-  %f = load i32, ptr @g_fail, align 4
-  %f1 = add i32 %f, 1
-  store i32 %f1, ptr @g_fail, align 4
-  call void @print_cstr(ptr @s_fail_pfx)
-  call void @print_cstr(ptr %name)
-  call void @print_cstr(ptr @s_nl)
+  call void @lml_test_record(ptr %name, i32 %ok)
   ret void
 }
 
@@ -212,10 +177,10 @@ fail:
 ; ============================================================================
 
 define internal void @test_runtime() {
-  %c1 = call i32 @dp_iclamp(i32 50, i32 0, i32 10)
-  %c2 = call i32 @dp_floor_i32(float -1.250000e+00)
-  %c3 = call i32 @dp_ceil_i32(float 1.250000e+00)
-  %c4 = call i32 @dp_round_i32(float 0x4004CCCCC0000000) ; 2.6f
+  %c1 = call i32 @lml_iclamp(i32 50, i32 0, i32 10)
+  %c2 = call i32 @lml_floor_i32(float -1.250000e+00)
+  %c3 = call i32 @lml_ceil_i32(float 1.250000e+00)
+  %c4 = call i32 @lml_round_i32(float 0x4004CCCCC0000000) ; 2.6f
   %ok1 = icmp eq i32 %c1, 10
   %ok2 = icmp eq i32 %c2, -2
   %ok3 = icmp eq i32 %c3, 2
@@ -229,11 +194,11 @@ define internal void @test_runtime() {
   ; UTF-8 <-> UTF-16 round-trip + wstr_find_icase
   %wbuf = alloca [64 x i16], align 2
   %u8buf = alloca [64 x i8], align 1
-  %n0 = call i32 @str_len(ptr @d_hello_ko)
-  %wn = call i32 @utf8_to_utf16_buf(ptr @d_hello_ko, i32 %n0, ptr %wbuf, i32 64)
-  %un = call i32 @utf16_to_utf8_buf(ptr %wbuf, i32 %wn, ptr %u8buf, i32 64)
-  %eq = call i32 @str_eq(ptr %u8buf, ptr @d_hello_ko)
-  %pos = call i32 @wstr_find_icase(ptr %wbuf, ptr @w_ko_sub)
+  %n0 = call i32 @lml_str_len(ptr @d_hello_ko)
+  %wn = call i32 @lml_utf8_to_utf16_buf(ptr @d_hello_ko, i32 %n0, ptr %wbuf, i32 64)
+  %un = call i32 @lml_utf16_to_utf8_buf(ptr %wbuf, i32 %wn, ptr %u8buf, i32 64)
+  %eq = call i32 @lml_str_eq(ptr %u8buf, ptr @d_hello_ko)
+  %pos = call i32 @lml_wstr_find_icase(ptr %wbuf, ptr @w_ko_sub)
   %ok_u1 = icmp ne i32 %eq, 0
   %ok_u2 = icmp eq i32 %pos, 6
   %ok_u = and i1 %ok_u1, %ok_u2
@@ -260,8 +225,8 @@ ui_loop:
   %acc = phi i1 [ %bb, %entry ], [ %acc1, %ui_loop ]
   %en_s = call ptr @ui_str_w(i32 %i, i32 0)
   %ko_s = call ptr @ui_str_w(i32 %i, i32 1)
-  %el = call i32 @wstr_len(ptr %en_s)
-  %kl = call i32 @wstr_len(ptr %ko_s)
+  %el = call i32 @lml_wstr_len(ptr %en_s)
+  %kl = call i32 @lml_wstr_len(ptr %ko_s)
   %eok = icmp sgt i32 %el, 0
   %kok = icmp sgt i32 %kl, 0
   %both = and i1 %eok, %kok
@@ -286,7 +251,7 @@ fmt_chk:
   %kn_ko = call ptr @lang_korean_name_w(ptr @d_ko)
   %kn_zh = call ptr @lang_korean_name_w(ptr @d_zh)
   %kn_zz = call ptr @lang_korean_name_w(ptr @d_zz)
-  %eq_ko = call i32 @wstr_eq(ptr %kn_ko, ptr @w_ko_name)
+  %eq_ko = call i32 @lml_wstr_eq(ptr %kn_ko, ptr @w_ko_name)
   %k1 = icmp ne i32 %eq_ko, 0
   %k2 = icmp ne ptr %kn_zh, null
   %k3 = icmp eq ptr %kn_zz, null
@@ -302,15 +267,15 @@ define internal void @test_json_settings() {
   %sb = alloca %struct.ByteBuf, align 8
   %det = alloca [16 x i8], align 1
   %eu8 = alloca [128 x i8], align 1
-  call void @buf_init(ptr %tb)
-  call void @buf_init(ptr %sb)
+  call void @lml_buf_init(ptr %tb)
+  call void @lml_buf_init(ptr %sb)
 
   ; Translate response (including surrogate pair emoji + \n)
-  %tl = call i32 @str_len(ptr @d_tr_json)
+  %tl = call i32 @lml_str_len(ptr @d_tr_json)
   %pok = call i32 @json_parse_translate_response(ptr @d_tr_json, i32 %tl, ptr %tb, ptr %det, i32 16)
   %dp = load ptr, ptr %tb, align 8
-  %teq = call i32 @str_eq(ptr %dp, ptr @d_tr_exp)
-  %deq = call i32 @str_eq(ptr %det, ptr @d_en)
+  %teq = call i32 @lml_str_eq(ptr %dp, ptr @d_tr_exp)
+  %deq = call i32 @lml_str_eq(ptr %det, ptr @d_en)
   %t1 = icmp ne i32 %pok, 0
   %t2 = icmp ne i32 %teq, 0
   %t3 = icmp ne i32 %deq, 0
@@ -318,15 +283,15 @@ define internal void @test_json_settings() {
   %tb_ok = and i1 %ta, %t3
   %rt = zext i1 %tb_ok to i32
   call void @record(ptr @t_json_tr, i32 %rt)
-  call void @buf_free(ptr %tb)
+  call void @lml_buf_free(ptr %tb)
 
   ; Languages response (filters usable_as_target: false)
-  %ll = call i32 @str_len(ptr @d_lg_json)
+  %ll = call i32 @lml_str_len(ptr @d_lg_json)
   %lcnt = call i32 @json_parse_languages_response(ptr @d_lg_json, i32 %ll, ptr @g_langs_tmp, i32 16)
   %l0_c = getelementptr [16 x %struct.LangEntry], ptr @g_langs_tmp, i64 0, i64 0, i32 0
   %l1_c = getelementptr [16 x %struct.LangEntry], ptr @g_langs_tmp, i64 0, i64 1, i32 0
-  %le0 = call i32 @str_eq_icase(ptr %l0_c, ptr @d_ko)
-  %le1 = call i32 @str_eq_icase(ptr %l1_c, ptr @d_ja)
+  %le0 = call i32 @lml_str_eq_icase(ptr %l0_c, ptr @d_ko)
+  %le1 = call i32 @lml_str_eq_icase(ptr %l1_c, ptr @d_ja)
   %lok1 = icmp eq i32 %lcnt, 2
   %lok2 = icmp ne i32 %le0, 0
   %lok3 = icmp ne i32 %le1, 0
@@ -336,9 +301,9 @@ define internal void @test_json_settings() {
   call void @record(ptr @t_json_lg, i32 %rl)
 
   ; Error message extraction
-  %el = call i32 @str_len(ptr @d_err_json)
+  %el = call i32 @lml_str_len(ptr @d_err_json)
   %en = call i32 @json_parse_error_message(ptr @d_err_json, i32 %el, ptr %eu8, i32 128)
-  %eeq = call i32 @str_eq(ptr %eu8, ptr @d_err_exp)
+  %eeq = call i32 @lml_str_eq(ptr %eu8, ptr @d_err_exp)
   %re = icmp ne i32 %eeq, 0
   %rei = zext i1 %re to i32
   call void @record(ptr @t_json_er, i32 %rei)
@@ -365,15 +330,15 @@ define internal void @test_json_settings() {
   %sb2 = and i1 %sa, %s_ok3
   %rs = zext i1 %sb2 to i32
   call void @record(ptr @t_set_rt, i32 %rs)
-  call void @buf_free(ptr %sb)
+  call void @lml_buf_free(ptr %sb)
 
   ; Legacy settings migration (preferred_target_languages -> suggested_languages)
-  %legl = call i32 @str_len(ptr @d_leg_json)
+  %legl = call i32 @lml_str_len(ptr @d_leg_json)
   %lpr = call i32 @settings_parse_json(ptr @d_leg_json, i32 %legl, ptr @g_prefs_b)
   %lsc_p = getelementptr %struct.Preferences, ptr @g_prefs_b, i32 0, i32 3
   %lsc = load i32, ptr %lsc_p, align 4
   %ls0 = getelementptr %struct.Preferences, ptr @g_prefs_b, i32 0, i32 2, i32 0
-  %lseq = call i32 @str_eq_icase(ptr %ls0, ptr @d_ja)
+  %lseq = call i32 @lml_str_eq_icase(ptr %ls0, ptr @d_ja)
   %lg1 = icmp eq i32 %lsc, 3
   %lg2 = icmp ne i32 %lseq, 0
   %lgok = and i1 %lg1, %lg2
@@ -417,18 +382,18 @@ define internal void @test_state_and_placement() {
   call void @prefs_init_default(ptr @g_prefs_a)
   call void @state_init(ptr @d_api_dummy, ptr @g_prefs_a, ptr %anc, i32 1, ptr null)
   %tgt0 = call ptr @state_target_language()
-  %t0_ko = call i32 @str_eq_icase(ptr %tgt0, ptr @d_ko)
+  %t0_ko = call i32 @lml_str_eq_icase(ptr %tgt0, ptr @d_ko)
 
   ; Fallback away from KO -> EN-US
   %fb = call ptr @state_fallback_target(ptr @d_ko)
-  %fb_en = call i32 @str_eq_icase(ptr %fb, ptr @d_enus)
+  %fb_en = call i32 @lml_str_eq_icase(ptr %fb, ptr @d_enus)
 
   ; Translation cache
-  %cp = call ptr @dp_alloc_zero(i64 16)
+  %cp = call ptr @lml_alloc_zero(i64 16)
   %w_cp = call i32 @wstr_copy_local(ptr %cp, ptr @w_cached_txt)
   call void @state_store_translation(ptr @d_ko, ptr %cp)
   %got = call ptr @state_get_translation()
-  %ceq = call i32 @wstr_eq(ptr %got, ptr @w_cached_txt)
+  %ceq = call i32 @lml_wstr_eq(ptr %got, ptr @w_cached_txt)
   call void @state_clear_translations()
   %got2 = call ptr @state_get_translation()
   %cclr = icmp eq ptr %got2, null
@@ -512,16 +477,16 @@ define internal void @test_platform_render_rsrc() {
   call void @record(ptr @t_paste, i32 %rp)
 
   ; Renderer color, SDF & DIB smoke test
-  %cr = call i32 @render_color_to_colorref(i32 1122867) ; 0x112233 -> 0x332211 (3351057)
-  %bl = call i32 @render_blend_pixel(i32 0, i32 16777215, float 1.0, float 1.0)
-  %sdf_in = call float @render_rounded_box_sdf(float -5.0, float -5.0, float 4.0)
-  %sdf_out = call float @render_rounded_box_sdf(float 6.0, float 8.0, float 4.0) ; 10 - 4 = 6.0
+  %cr = call i32 @lml_color_to_colorref(i32 1122867) ; 0x112233 -> 0x332211 (3351057)
+  %bl = call i32 @lml_blend_pixel(i32 0, i32 16777215, float 1.0, float 1.0)
+  %sdf_in = call float @lml_rounded_box_sdf(float -5.0, float -5.0, float 4.0)
+  %sdf_out = call float @lml_rounded_box_sdf(float 6.0, float 8.0, float 4.0) ; 10 - 4 = 6.0
   call void @theme_build(ptr %pal, i32 1)
   %bg_dk = call i32 @theme_rgb(ptr %pal, i32 0)
   %dc = call ptr @render_begin_frame(i32 64, i32 64, i32 96, ptr %canvas)
-  call void @canvas_clear(ptr %canvas, i32 %bg_dk)
-  call void @canvas_fill_rrect(ptr %canvas, float 4.0, float 4.0, float 60.0, float 60.0, float 6.0, i32 28873, float 1.0)
-  call void @canvas_stroke_rrect(ptr %canvas, float 4.0, float 4.0, float 60.0, float 60.0, float 6.0, float 1.0, i32 16777215, float 1.0)
+  call void @lml_canvas_clear(ptr %canvas, i32 %bg_dk)
+  call void @lml_canvas_fill_rrect(ptr %canvas, float 4.0, float 4.0, float 60.0, float 60.0, float 6.0, i32 28873, float 1.0)
+  call void @lml_canvas_stroke_rrect(ptr %canvas, float 4.0, float 4.0, float 60.0, float 60.0, float 6.0, float 1.0, i32 16777215, float 1.0)
   call void @canvas_draw_spinner(ptr %canvas, float 32.0, float 32.0, float 10.0, float 2.0, i32 3, i32 16777215)
   call void @canvas_draw_resize_grip(ptr %canvas, float 50.0, float 50.0, float 1.0, i32 13027014)
   %pix = load ptr, ptr %canvas, align 8
@@ -580,27 +545,13 @@ define internal void @test_platform_render_rsrc() {
 
 define dso_local void @mainCRTStartup() {
 entry:
-  %sb = alloca %struct.ByteBuf, align 8
+  call void @lml_test_reset()
   call void @test_runtime()
   call void @test_i18n()
   call void @test_json_settings()
   call void @test_state_and_placement()
   call void @test_platform_render_rsrc()
-
-  %p = load i32, ptr @g_pass, align 4
-  %f = load i32, ptr @g_fail, align 4
-  call void @buf_init(ptr %sb)
-  %a1 = call i32 @buf_push_cstr(ptr %sb, ptr @s_sum1)
-  %a2 = call i32 @buf_push_u32_dec(ptr %sb, i32 %p)
-  %a3 = call i32 @buf_push_cstr(ptr %sb, ptr @s_sum2)
-  %a4 = call i32 @buf_push_u32_dec(ptr %sb, i32 %f)
-  %a5 = call i32 @buf_push_cstr(ptr %sb, ptr @s_sum3)
-  %sp = load ptr, ptr %sb, align 8
-  call void @print_cstr(ptr %sp)
-  call void @buf_free(ptr %sb)
-
-  %bad = icmp ne i32 %f, 0
-  %code = select i1 %bad, i32 1, i32 0
+  %code = call i32 @lml_test_finish()
   call void @ExitProcess(i32 %code)
   unreachable
 }

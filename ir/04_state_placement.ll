@@ -2,9 +2,6 @@
 ; preparation/dedupe/sorting/fallback/search, translation cache, and
 ; window placement / menu fitting math.
 
-target datalayout = "e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
-target triple = "x86_64-pc-windows-msvc"
-
 %struct.WorkArea = type { i32, i32, i32, i32, float }
 %struct.PopupAnchor = type { i32, i32, %struct.WorkArea }
 %struct.CodeNamePair = type { ptr, ptr }
@@ -17,23 +14,23 @@ target triple = "x86_64-pc-windows-msvc"
 
 declare ptr @memset(ptr, i32, i64)
 declare ptr @memcpy(ptr, ptr, i64)
-declare void @dp_free(ptr)
-declare float @dp_fmin(float, float)
-declare float @dp_fmax(float, float)
-declare i32 @dp_iclamp(i32, i32, i32)
-declare i32 @dp_ceil_i32(float)
-declare i32 @dp_round_i32(float)
-declare i8 @ascii_lower(i8)
-declare i32 @str_len(ptr)
-declare i32 @str_eq_icase(ptr, ptr)
-declare i32 @str_copy(ptr, i32, ptr)
-declare i32 @wstr_len(ptr)
-declare i32 @wstr_eq(ptr, ptr)
-declare i32 @wstr_cmp(ptr, ptr)
-declare i32 @wstr_copy(ptr, i32, ptr)
-declare i32 @wstr_find_icase(ptr, ptr)
-declare void @wstr_trim_inplace(ptr)
-declare i32 @utf8_to_utf16_buf(ptr, i32, ptr, i32)
+declare void @lml_free(ptr)
+declare float @lml_fmin(float, float)
+declare float @lml_fmax(float, float)
+declare i32 @lml_iclamp(i32, i32, i32)
+declare i32 @lml_ceil_i32(float)
+declare i32 @lml_round_i32(float)
+declare i8 @lml_ascii_lower(i8)
+declare i32 @lml_str_len(ptr)
+declare i32 @lml_str_eq_icase(ptr, ptr)
+declare i32 @lml_str_copy(ptr, i32, ptr)
+declare i32 @lml_wstr_len(ptr)
+declare i32 @lml_wstr_eq(ptr, ptr)
+declare i32 @lml_wstr_cmp(ptr, ptr)
+declare i32 @lml_wstr_copy(ptr, i32, ptr)
+declare i32 @lml_wstr_find_icase(ptr, ptr)
+declare void @lml_wstr_trim_inplace(ptr)
+declare i32 @lml_utf8_to_utf16_buf(ptr, i32, ptr, i32)
 declare ptr @lang_korean_name_w(ptr)
 declare void @prefs_init_default(ptr)
 
@@ -92,7 +89,7 @@ read:
   %stop = or i1 %is_end, %is_dash
   br i1 %stop, label %finish, label %store
 store:
-  %lo = call i8 @ascii_lower(i8 %c)
+  %lo = call i8 @lml_ascii_lower(i8 %c)
   %dp = getelementptr i8, ptr %out, i64 %idx
   store i8 %lo, ptr %dp, align 1
   %i1 = add i32 %i, 1
@@ -116,7 +113,7 @@ entry:
   %empty = icmp eq i8 %b0, 0
   br i1 %empty, label %ret0, label %cmp
 cmp:
-  %eq = call i32 @str_eq_icase(ptr %fl, ptr %fr)
+  %eq = call i32 @lml_str_eq_icase(ptr %fl, ptr %fr)
   ret i32 %eq
 ret0:
   ret i32 0
@@ -134,11 +131,11 @@ try_ko:
   %found = icmp ne ptr %ko, null
   br i1 %found, label %copy_ko, label %use_en
 copy_ko:
-  %n1 = call i32 @wstr_copy(ptr %p_disp, i32 64, ptr %ko)
+  %n1 = call i32 @lml_wstr_copy(ptr %p_disp, i32 64, ptr %ko)
   ret void
 use_en:
-  %elen = call i32 @str_len(ptr %p_name)
-  %n2 = call i32 @utf8_to_utf16_buf(ptr %p_name, i32 %elen, ptr %p_disp, i32 64)
+  %elen = call i32 @lml_str_len(ptr %p_name)
+  %n2 = call i32 @lml_utf8_to_utf16_buf(ptr %p_name, i32 %elen, ptr %p_disp, i32 64)
   ret void
 }
 
@@ -179,7 +176,7 @@ d_cmp:
   %djidx = sext i32 %dj to i64
   %ex = getelementptr %struct.LangEntry, ptr %list, i64 %djidx
   %ex_disp = getelementptr %struct.LangEntry, ptr %ex, i32 0, i32 2
-  %same = call i32 @wstr_eq(ptr %ex_disp, ptr %cur_disp)
+  %same = call i32 @lml_wstr_eq(ptr %ex_disp, ptr %cur_disp)
   %is_same = icmp ne i32 %same, 0
   br i1 %is_same, label %d_dup, label %d_inner_next
 d_inner_next:
@@ -188,8 +185,8 @@ d_inner_next:
 d_dup:
   %c_code = getelementptr %struct.LangEntry, ptr %cur, i32 0, i32 0
   %e_code = getelementptr %struct.LangEntry, ptr %ex, i32 0, i32 0
-  %clen = call i32 @str_len(ptr %c_code)
-  %elen = call i32 @str_len(ptr %e_code)
+  %clen = call i32 @lml_str_len(ptr %c_code)
+  %elen = call i32 @lml_str_len(ptr %e_code)
   %shorter = icmp slt i32 %clen, %elen
   br i1 %shorter, label %d_replace, label %d_next_same
 d_replace:
@@ -235,7 +232,7 @@ s_cmp:
   %p_idx = sext i32 %sj_prev to i64
   %prev_p = getelementptr %struct.LangEntry, ptr %list, i64 %p_idx
   %prev_disp = getelementptr %struct.LangEntry, ptr %prev_p, i32 0, i32 2
-  %cmp_r = call i32 @wstr_cmp(ptr %prev_disp, ptr %tmp_disp)
+  %cmp_r = call i32 @lml_wstr_cmp(ptr %prev_disp, ptr %tmp_disp)
   %gt = icmp sgt i32 %cmp_r, 0
   br i1 %gt, label %s_shift, label %s_place
 s_shift:
@@ -267,7 +264,7 @@ cmp:
   %idx = sext i32 %i to i64
   %ep = getelementptr %struct.LangEntry, ptr %list, i64 %idx
   %cp = getelementptr %struct.LangEntry, ptr %ep, i32 0, i32 0
-  %eq = call i32 @str_eq_icase(ptr %cp, ptr %code)
+  %eq = call i32 @lml_str_eq_icase(ptr %cp, ptr %code)
   %found_b = icmp ne i32 %eq, 0
   br i1 %found_b, label %found, label %next
 next:
@@ -299,8 +296,8 @@ loop:
   %z = call ptr @memset(ptr %slot, i32 0, i64 208)
   %sc = getelementptr %struct.LangEntry, ptr %slot, i32 0, i32 0
   %sn = getelementptr %struct.LangEntry, ptr %slot, i32 0, i32 1
-  %r1 = call i32 @str_copy(ptr %sc, i32 16, ptr %code)
-  %r2 = call i32 @str_copy(ptr %sn, i32 64, ptr %name)
+  %r1 = call i32 @lml_str_copy(ptr %sc, i32 16, ptr %code)
+  %r2 = call i32 @lml_str_copy(ptr %sn, i32 64, ptr %name)
   %i1 = add i32 %i, 1
   %more = icmp slt i32 %i1, %n
   br i1 %more, label %loop, label %prep
@@ -329,7 +326,7 @@ loop:
 cmp:
   %i64 = sext i32 %i to i64
   %slot = getelementptr [16 x i8], ptr %dst, i64 %i64
-  %eq = call i32 @str_eq_icase(ptr %slot, ptr %canon)
+  %eq = call i32 @lml_str_eq_icase(ptr %slot, ptr %canon)
   %is_dup = icmp ne i32 %eq, 0
   br i1 %is_dup, label %done, label %next
 next:
@@ -338,7 +335,7 @@ next:
 push:
   %c64 = sext i32 %cnt to i64
   %dslot = getelementptr [16 x i8], ptr %dst, i64 %c64
-  %r = call i32 @str_copy(ptr %dslot, i32 16, ptr %canon)
+  %r = call i32 @lml_str_copy(ptr %dslot, i32 16, ptr %canon)
   %cnt1 = add i32 %cnt, 1
   store i32 %cnt1, ptr %p_cnt, align 4
   br label %done
@@ -389,7 +386,7 @@ commit:
 define dso_local void @state_init(ptr %api_key, ptr %prefs, ptr %anchor, i32 %ui_lang, ptr %startup_msg_w) minsize optsize {
 entry:
   call void @state_clear_source()
-  %r0 = call i32 @str_copy(ptr @g_api_key, i32 256, ptr %api_key)
+  %r0 = call i32 @lml_str_copy(ptr @g_api_key, i32 256, ptr %api_key)
   %p_free = getelementptr %struct.Preferences, ptr %prefs, i32 0, i32 0
   %p_if = getelementptr %struct.Preferences, ptr %prefs, i32 0, i32 1
   %p_sug = getelementptr %struct.Preferences, ptr %prefs, i32 0, i32 2
@@ -423,7 +420,7 @@ use_fallback:
 after_langs:
   call void @state_canonicalize_suggested()
   %ma = call ptr @memcpy(ptr @g_last_anchor, ptr %anchor, i64 28)
-  %r1 = call i32 @wstr_copy(ptr @g_startup_msg_w, i32 256, ptr %startup_msg_w)
+  %r1 = call i32 @lml_wstr_copy(ptr @g_startup_msg_w, i32 256, ptr %startup_msg_w)
   ret void
 }
 
@@ -441,7 +438,7 @@ entry:
   %valid = icmp sgt i32 %count, 0
   br i1 %valid, label %apply, label %done
 apply:
-  %clamped = call i32 @dp_iclamp(i32 %count, i32 0, i32 256)
+  %clamped = call i32 @lml_iclamp(i32 %count, i32 0, i32 256)
   %c64 = sext i32 %clamped to i64
   %bytes = mul i64 %c64, 208
   %m = call ptr @memcpy(ptr @g_languages, ptr %langs, i64 %bytes)
@@ -489,7 +486,7 @@ entry:
 loop:
   %i = phi i32 [ 0, %entry ], [ %i1, %next ]
   %slot = getelementptr [6 x [16 x i8]], ptr @g_suggested, i32 0, i32 %i
-  %eq = call i32 @str_eq_icase(ptr %slot, ptr %code)
+  %eq = call i32 @lml_str_eq_icase(ptr %slot, ptr %code)
   %is_eq = icmp ne i32 %eq, 0
   br i1 %is_eq, label %ret1, label %next
 next:
@@ -512,7 +509,7 @@ entry:
 known:
   %idx64 = sext i32 %idx to i64
   %canon = getelementptr %struct.LangEntry, ptr @g_languages, i64 %idx64, i32 0
-  %r0 = call i32 @str_copy(ptr %tmp, i32 16, ptr %canon)
+  %r0 = call i32 @lml_str_copy(ptr %tmp, i32 16, ptr %canon)
   %old_cnt = load i32, ptr @g_suggested_count, align 4
   br label %loop
 loop:
@@ -524,12 +521,12 @@ loop:
   br i1 %done, label %commit, label %chk
 chk:
   %slot = getelementptr [6 x [16 x i8]], ptr @g_suggested, i32 0, i32 %i
-  %eq = call i32 @str_eq_icase(ptr %slot, ptr %canon)
+  %eq = call i32 @lml_str_eq_icase(ptr %slot, ptr %canon)
   %is_eq = icmp ne i32 %eq, 0
   br i1 %is_eq, label %skip, label %copy
 copy:
   %dslot = getelementptr [6 x [16 x i8]], ptr %tmp, i32 0, i32 %out_n
-  %r1 = call i32 @str_copy(ptr %dslot, i32 16, ptr %slot)
+  %r1 = call i32 @lml_str_copy(ptr %dslot, i32 16, ptr %slot)
   %out_inc = add i32 %out_n, 1
   br label %next
 skip:
@@ -606,7 +603,7 @@ a_next:
 
 fallback_hard:
   call void @lang_family(ptr %source_lang, ptr %fam, i32 16)
-  %is_en = call i32 @str_eq_icase(ptr %fam, ptr @s_en_fam)
+  %is_en = call i32 @lml_str_eq_icase(ptr %fam, ptr @s_en_fam)
   %en_b = icmp ne i32 %is_en, 0
   %fb_code = select i1 %en_b, ptr @s_de_code, ptr @s_engb_code
   %fb_idx = call i32 @lang_find_index(ptr @g_languages, i32 %lcnt, ptr %fb_code)
@@ -631,7 +628,7 @@ loop:
   %i = phi i32 [ 0, %entry ], [ %i1, %loop ]
   %p_txt = getelementptr [32 x %struct.CacheEntry], ptr @g_cache, i32 0, i32 %i, i32 1
   %txt = load ptr, ptr %p_txt, align 8
-  call void @dp_free(ptr %txt)
+  call void @lml_free(ptr %txt)
   store ptr null, ptr %p_txt, align 8
   %i1 = add i32 %i, 1
   %more = icmp slt i32 %i1, %cnt
@@ -643,7 +640,7 @@ done:
 
 define dso_local void @state_set_source(ptr %text_w, ptr %source_hwnd) minsize optsize {
   %old = load ptr, ptr @g_source_text_w, align 8
-  call void @dp_free(ptr %old)
+  call void @lml_free(ptr %old)
   store ptr %text_w, ptr @g_source_text_w, align 8
   store ptr %source_hwnd, ptr @g_source_window, align 8
   call void @state_clear_translations()
@@ -665,7 +662,7 @@ entry:
 loop:
   %i = phi i32 [ 0, %entry ], [ %i1, %next ]
   %c_code = getelementptr [32 x %struct.CacheEntry], ptr @g_cache, i32 0, i32 %i, i32 0
-  %eq = call i32 @str_eq_icase(ptr %c_code, ptr %t_code)
+  %eq = call i32 @lml_str_eq_icase(ptr %c_code, ptr %t_code)
   %hit = icmp ne i32 %eq, 0
   br i1 %hit, label %found, label %next
 next:
@@ -688,7 +685,7 @@ entry:
 loop:
   %i = phi i32 [ 0, %entry ], [ %i1, %next ]
   %c_code = getelementptr [32 x %struct.CacheEntry], ptr @g_cache, i32 0, i32 %i, i32 0
-  %eq = call i32 @str_eq_icase(ptr %c_code, ptr %target_code)
+  %eq = call i32 @lml_str_eq_icase(ptr %c_code, ptr %target_code)
   %hit = icmp ne i32 %eq, 0
   br i1 %hit, label %replace, label %next
 next:
@@ -698,7 +695,7 @@ next:
 replace:
   %p_old = getelementptr [32 x %struct.CacheEntry], ptr @g_cache, i32 0, i32 %i, i32 1
   %old = load ptr, ptr %p_old, align 8
-  call void @dp_free(ptr %old)
+  call void @lml_free(ptr %old)
   store ptr %text_w, ptr %p_old, align 8
   ret void
 append:
@@ -707,15 +704,15 @@ append:
 evict:
   %p_last = getelementptr [32 x %struct.CacheEntry], ptr @g_cache, i32 0, i32 31, i32 1
   %last_old = load ptr, ptr %p_last, align 8
-  call void @dp_free(ptr %last_old)
+  call void @lml_free(ptr %last_old)
   %c_last = getelementptr [32 x %struct.CacheEntry], ptr @g_cache, i32 0, i32 31, i32 0
-  %rl = call i32 @str_copy(ptr %c_last, i32 16, ptr %target_code)
+  %rl = call i32 @lml_str_copy(ptr %c_last, i32 16, ptr %target_code)
   store ptr %text_w, ptr %p_last, align 8
   ret void
 store_new:
   %c_new = getelementptr [32 x %struct.CacheEntry], ptr @g_cache, i32 0, i32 %cnt, i32 0
   %p_new = getelementptr [32 x %struct.CacheEntry], ptr @g_cache, i32 0, i32 %cnt, i32 1
-  %rn = call i32 @str_copy(ptr %c_new, i32 16, ptr %target_code)
+  %rn = call i32 @lml_str_copy(ptr %c_new, i32 16, ptr %target_code)
   store ptr %text_w, ptr %p_new, align 8
   %cnt1 = add i32 %cnt, 1
   store i32 %cnt1, ptr @g_cache_count, align 4
@@ -753,23 +750,23 @@ define dso_local void @state_snapshot_preferences(ptr %out_prefs) minsize optsiz
 define internal i32 @lang_match_pos(ptr %entry_p, ptr %query_w) minsize optsize {
 entry:
   %en_w = alloca [64 x i16], align 2
-  %qlen = call i32 @wstr_len(ptr %query_w)
+  %qlen = call i32 @lml_wstr_len(ptr %query_w)
   %empty = icmp eq i32 %qlen, 0
   br i1 %empty, label %ret0, label %chk_disp
 ret0:
   ret i32 0
 chk_disp:
   %p_disp = getelementptr %struct.LangEntry, ptr %entry_p, i32 0, i32 2
-  %dpos = call i32 @wstr_find_icase(ptr %p_disp, ptr %query_w)
+  %dpos = call i32 @lml_wstr_find_icase(ptr %p_disp, ptr %query_w)
   %hit_d = icmp sge i32 %dpos, 0
   br i1 %hit_d, label %ret_d, label %chk_en
 ret_d:
   ret i32 %dpos
 chk_en:
   %p_name = getelementptr %struct.LangEntry, ptr %entry_p, i32 0, i32 1
-  %nlen = call i32 @str_len(ptr %p_name)
-  %wn = call i32 @utf8_to_utf16_buf(ptr %p_name, i32 %nlen, ptr %en_w, i32 64)
-  %epos = call i32 @wstr_find_icase(ptr %en_w, ptr %query_w)
+  %nlen = call i32 @lml_str_len(ptr %p_name)
+  %wn = call i32 @lml_utf8_to_utf16_buf(ptr %p_name, i32 %nlen, ptr %en_w, i32 64)
+  %epos = call i32 @lml_wstr_find_icase(ptr %en_w, ptr %query_w)
   ret i32 %epos
 }
 
@@ -827,8 +824,8 @@ entry:
   %q = alloca [128 x i16], align 2
   %rec_pos = alloca [6 x i32], align 4
   %all_pos = alloca [256 x i32], align 4
-  %qn = call i32 @wstr_copy(ptr %q, i32 128, ptr %query_w)
-  call void @wstr_trim_inplace(ptr %q)
+  %qn = call i32 @lml_wstr_copy(ptr %q, i32 128, ptr %query_w)
+  call void @lml_wstr_trim_inplace(ptr %q)
 
   %lcnt = load i32, ptr @g_language_count, align 4
   %scnt = load i32, ptr @g_suggested_count, align 4
@@ -917,18 +914,18 @@ ret_start:
   ret i32 %start
 clamp:
   %hi = sub i32 %end, %size
-  %r = call i32 @dp_iclamp(i32 %val, i32 %start, i32 %hi)
+  %r = call i32 @lml_iclamp(i32 %val, i32 %start, i32 %hi)
   ret i32 %r
 }
 
 define dso_local void @place_physical_size(ptr %area, float %log_w, float %log_h, ptr %out_w, ptr %out_h) minsize optsize {
   %p_sc = getelementptr %struct.WorkArea, ptr %area, i32 0, i32 4
   %sc0 = load float, ptr %p_sc, align 4
-  %sc = call float @dp_fmax(float %sc0, float 5.000000e-01)
+  %sc = call float @lml_fmax(float %sc0, float 5.000000e-01)
   %wf = fmul float %log_w, %sc
   %hf = fmul float %log_h, %sc
-  %w = call i32 @dp_round_i32(float %wf)
-  %h = call i32 @dp_round_i32(float %hf)
+  %w = call i32 @lml_round_i32(float %wf)
+  %h = call i32 @lml_round_i32(float %hf)
   store i32 %w, ptr %out_w, align 4
   store i32 %h, ptr %out_h, align 4
   ret void

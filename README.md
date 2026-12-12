@@ -24,21 +24,20 @@ The API key is stored in Windows Credential Manager, other settings in `%APPDATA
 
 ## Build
 
-100% pure LLVM IR (zero Rust, zero Cargo, zero CRT — links only against standard Windows OS DLLs). Each `ir/*.ll` module is assembled into LLVM bitcode (`.bc`) and full-LTO-linked via `lld-link` directly into `build\deepl-popup.exe`.
+Written in pure LLVM IR (zero CRT — links only against standard Windows OS DLLs) using [`lml`](https://github.com/lml-pkg/lml) and [`lml-pkg/std`](https://github.com/lml-pkg/std).
 
-**Requirements:** LLVM (`clang`, `lld-link`) and Windows 10/11 SDK (`rc.exe`, x64 `.lib`s).
+**Requirements:** [`lml`](https://github.com/lml-pkg/lml), LLVM (`clang`, `lld-link`, `llvm-readobj`), and Windows 10/11 SDK (`rc.exe`, `.lib`s).
 
 ```powershell
-# Run unit & resource integration tests
-.\build.ps1 -Test
-
-# Build release binary (build\deepl-popup.exe)
-.\build.ps1
+# Lint, test, and build release binary (build\deepl-popup.exe)
+lml lint
+lml test
+lml build
 ```
 
 English and Korean UI strings, messages, and 126 Korean language names are compiled into `ir/02_i18n_data.ll`. `tools\generate-icons.ps1` regenerates `assets\app.ico`, `assets\tray-light.ico`, and `assets\tray-dark.ico` and needs the [Galmuri14](https://github.com/quiple/galmuri) font installed.
 
-GitHub Actions checks version metadata consistency, runs `.\build.ps1 -Test`, builds the release binary, and verifies zero CRT DLL imports on every push. To release, update the version in `deepl-popup.rc`, `ir/02_i18n_data.ll`, and `ir/05_platform_http.ll` and push a matching tag such as `v0.2.0`.
+GitHub Actions checks version metadata consistency, runs `lml lint` and `lml test`, builds the release binary, and verifies zero CRT DLL imports on every push. To release, update the version in `lml.json`, `deepl-popup.rc`, `ir/02_i18n_data.ll`, and `ir/05_platform_http.ll` and push a matching tag such as `v0.2.0`.
 
 ## License
 

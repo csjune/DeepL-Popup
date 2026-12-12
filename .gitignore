@@ -1,6 +1,7 @@
 # Build output
 /build/
 /dist/
+/.lml/
 *.pdb
 
 # Scratch files (icon generation drafts, etc.)

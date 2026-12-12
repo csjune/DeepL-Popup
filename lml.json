@@ -1,0 +1,46 @@
+{
+  "name": "deepl-popup",
+  "version": "0.3.0",
+  "platforms": ["windows"],
+  "subsystem": "windows",
+  "entry": "WinMainCRTStartup",
+  "rc": "deepl-popup.rc",
+  "out": "build/deepl-popup.exe",
+  "sources": [
+    "ir/02_i18n_data.ll",
+    "ir/03_json_settings.ll",
+    "ir/04_state_placement.ll",
+    "ir/05_platform_http.ll",
+    "ir/06_render.ll",
+    "ir/07_popup.ll",
+    "ir/08_settings.ll",
+    "ir/09_tray_main.ll"
+  ],
+  "testSources": [
+    "ir/test_runner.ll"
+  ],
+  "testExclude": [
+    "ir/09_tray_main.ll"
+  ],
+  "winLibs": [
+    "kernel32.lib",
+    "user32.lib",
+    "gdi32.lib",
+    "shell32.lib",
+    "advapi32.lib",
+    "dwmapi.lib",
+    "shcore.lib",
+    "winhttp.lib"
+  ],
+  "dependencies": {
+    "lml/core": "github:lml-pkg/std@main#core",
+    "lml/json": "github:lml-pkg/std@main#json",
+    "lml/gfx": "github:lml-pkg/std@main#gfx",
+    "lml/win": "github:lml-pkg/std@main#win",
+    "lml/tray": "github:lml-pkg/std@main#tray",
+    "lml/http": "github:lml-pkg/std@main#http"
+  },
+  "devDependencies": {
+    "lml/test": "github:lml-pkg/std@main#test"
+  }
+}

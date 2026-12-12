@@ -69,6 +69,10 @@ jobs:
               throw "$sym in $path decoded to '$decoded', expected '$expected'"
             }
           }
+          $lmlJson = Get-Content -Raw -Path lml.json | ConvertFrom-Json
+          if ($lmlJson.version -cne $tagVersion) {
+            throw "lml.json version '$($lmlJson.version)' does not match $tagVersion"
+          }
           Assert-IrUtf16 "ir/02_i18n_data.ll" "@s_dp_ver" $dispVer
           Assert-IrUtf16 "ir/02_i18n_data.ll" "@s_dp_app_ver" "DeepL Popup $dispVer"
           Assert-IrUtf16 "ir/02_i18n_data.ll" "@s_dp_tray_tip" "DeepL Popup $dispVer $([char]0x00B7) Ctrl+F9"
@@ -92,6 +96,21 @@ jobs:
           }
           clang --version
           lld-link --version
+
+      - name: Bootstrap lml
+        shell: pwsh
+        run: |
+          $lmlDir = Join-Path $env:RUNNER_TEMP "lml"
+          git clone --depth 1 https://github.com/lml-pkg/lml.git $lmlDir
+          & (Join-Path $lmlDir "bootstrap.ps1")
+          $lmlBin = Join-Path $lmlDir "build"
+          Add-Content -Path $env:GITHUB_PATH -Value $lmlBin
+          $env:PATH = "$lmlBin;$env:PATH"
+          lml --version
+
+      - name: Lint LLVM IR
+        shell: pwsh
+        run: lml lint
 
       - name: Run tests
         shell: pwsh
