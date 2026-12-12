@@ -31,7 +31,7 @@ The API key is stored in Windows Credential Manager, other settings in `%APPDATA
   - `deepl-popup --quit`: Exit the background instance
   - `deepl-popup --version` / `-v`, `--help` / `-h`
   - You can also bind `deepl-popup --translate` to any desktop shortcut if your compositor does not support `xdg-desktop-portal` `GlobalShortcuts`.
-- **Selection Capture & Replace**: Reads Wayland Primary Selection first natively via `ext_data_control_v1` / `zwlr_data_control_v1` (`libwayland-client`) — no `wl-clipboard` required. When Primary Selection is empty or disabled (e.g. KDE `EnablePrimarySelection=false`), uses the `xdg-desktop-portal` `RemoteDesktop` v2 keyboard portal (`persist_mode=2`, token saved in `$XDG_CONFIG_HOME/deepl-popup/rd_token`) to inject `Ctrl+C` (restoring the previous clipboard) and `Ctrl+V` for Replace, with GTK/Klipper fallbacks if permission is declined.
+- **Selection Capture & Replace**: Uses `xdg-desktop-portal` `RemoteDesktop` v2 keyboard portal (`persist_mode=2`, token saved in `$XDG_CONFIG_HOME/deepl-popup/rd_token`) together with native Wayland `ext_data_control_v1` / `zwlr_data_control_v1` (`libwayland-client`, no `wl-clipboard` required) to inject `Ctrl+C` (restoring the previous clipboard) and `Ctrl+V` for Replace. Falls back to Primary Selection / Clipboard / Klipper when RemoteDesktop permission is unavailable or declined.
 - **API Key & Settings**: Checks `DEEPL_AUTH_KEY` first, then Secret Service (`org.freedesktop.secrets`, e.g. KWallet / GNOME Keyring), falling back to `$XDG_CONFIG_HOME/deepl-popup/api_key` (`0600`). Settings live in `$XDG_CONFIG_HOME/deepl-popup/settings.json` and autostart uses `$XDG_CONFIG_HOME/autostart/deepl-popup.desktop`.
 
 ## Build

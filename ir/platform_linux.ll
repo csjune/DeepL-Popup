@@ -1969,18 +1969,19 @@ dev_listen:
   %dl = call i32 @wl_proxy_add_listener(ptr %dev, ptr @g_wl_dev_listener, ptr %st)
   %rt2 = call i32 @wl_display_roundtrip(ptr %dpy)
 
-  ; 1. Prefer Primary Selection if available (instant, works in terminals too)
+  ; 1. When RemoteDesktop portal is active, inject Ctrl+C first so we always
+  ;    capture the active selection (never fooled by a stale primary_selection).
+  %rd_rdy = load i32, ptr @g_rd_ready, align 4
+  %use_rd = icmp ne i32 %rd_rdy, 0
+  br i1 %use_rd, label %rd_capture, label %try_prim
+
+try_prim:
+  ; 2. Fallback when RemoteDesktop is inactive: Primary Selection -> Clipboard
   %pp = getelementptr %struct.WlCapState, ptr %st, i32 0, i32 8
   %po = load ptr, ptr %pp, align 8
   %w_prim = call ptr @wl_receive_offer(ptr %dpy, ptr %st, ptr %po, i32 %m_ver)
   %got_p = icmp ne ptr %w_prim, null
-  br i1 %got_p, label %cleanup_offers, label %chk_rd
-
-chk_rd:
-  ; 2. If RemoteDesktop portal is active, inject Ctrl+C and wait for a fresh selection event
-  %rd_rdy = load i32, ptr @g_rd_ready, align 4
-  %use_rd = icmp ne i32 %rd_rdy, 0
-  br i1 %use_rd, label %rd_capture, label %try_sel
+  br i1 %got_p, label %cleanup_offers, label %try_sel
 
 rd_capture:
   store i32 1, ptr %out_handled, align 4
@@ -2050,7 +2051,7 @@ try_sel:
   br label %cleanup_offers
 
 cleanup_offers:
-  %res = phi ptr [ %w_prim, %dev_listen ], [ %w_rd, %got_rd_sel ], [ %w_rd, %restore_prev ], [ null, %rd_timeout ], [ %w_sel, %try_sel ]
+  %res = phi ptr [ %w_prim, %try_prim ], [ %w_rd, %got_rd_sel ], [ %w_rd, %restore_prev ], [ null, %rd_timeout ], [ %w_sel, %try_sel ]
   %cnt_p = getelementptr %struct.WlCapState, ptr %st, i32 0, i32 7
   %cnt = load i32, ptr %cnt_p, align 4
   br label %des_loop
