@@ -4,7 +4,7 @@
 ;   - Single-instance Unix socket IPC server & CLI client (--translate/--settings/--quit)
 ;   - XDG Autostart .desktop management
 ;   - xdg-desktop-portal Settings (dark/light theme detection + live watch)
-;   - xdg-desktop-portal GlobalShortcuts (Ctrl+Alt+F9 registration + Activated signal)
+;   - xdg-desktop-portal GlobalShortcuts (Ctrl+Shift+F9 registration + Activated signal)
 ;   - Wayland/X11 selection capture (Primary Selection -> Clipboard) & clipboard copy
 ;   - GDK cursor & monitor work area anchor capture
 
@@ -260,9 +260,9 @@ declare void @gtk_clipboard_store(ptr)
 @s_v_tok_ss = private unnamed_addr constant [11 x i8] c"deepl_ss_1\00", align 1
 @s_v_tok_ls = private unnamed_addr constant [11 x i8] c"deepl_ls_1\00", align 1
 @s_v_tok_bs = private unnamed_addr constant [11 x i8] c"deepl_bs_1\00", align 1
-@s_v_sid = private unnamed_addr constant [20 x i8] c"translate_selection\00", align 1
+@s_v_sid = private unnamed_addr constant [16 x i8] c"translate_popup\00", align 1
 @s_v_sdesc = private unnamed_addr constant [24 x i8] c"Translate selected text\00", align 1
-@s_v_strig = private unnamed_addr constant [12 x i8] c"CTRL+ALT+F9\00", align 1
+@s_v_strig = private unnamed_addr constant [14 x i8] c"CTRL+SHIFT+F9\00", align 1
 @s_v_empty = private unnamed_addr constant [1 x i8] c"\00", align 1
 @vt_v = private unnamed_addr constant [2 x i8] c"v\00", align 1
 @vt_u = private unnamed_addr constant [2 x i8] c"u\00", align 1
@@ -760,7 +760,7 @@ done:
 }
 
 ; ============================================================================
-; xdg-desktop-portal GlobalShortcuts (Ctrl+Alt+F9 on Wayland/KDE)
+; xdg-desktop-portal GlobalShortcuts (Ctrl+Shift+F9 on Wayland/KDE)
 ; ============================================================================
 
 define internal void @gs_dict_str(ptr %builder, ptr %k, ptr %v) minsize optsize {
@@ -793,7 +793,7 @@ entry:
   %s_tup = alloca [2 x ptr], align 8
   %args = alloca [4 x ptr], align 8
 
-  ; Shortcut entry: ("translate_selection", {"description": <...>, "preferred_trigger": <"CTRL+ALT+F9">})
+  ; Shortcut entry: ("translate_popup", {"description": <...>, "preferred_trigger": <"CTRL+SHIFT+F9">})
   call void @g_variant_builder_init(ptr %b_sopts, ptr @vt_asv)
   call void @gs_dict_str(ptr %b_sopts, ptr @s_k_desc, ptr @s_v_sdesc)
   call void @gs_dict_str(ptr %b_sopts, ptr @s_k_ptrig, ptr @s_v_strig)

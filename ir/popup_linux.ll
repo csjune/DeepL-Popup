@@ -109,7 +109,6 @@ declare void @gtk_window_begin_resize_drag(ptr, i32, i32, i32, i32, i32)
 declare ptr @gtk_box_new(i32, i32)
 declare ptr @gtk_overlay_new()
 declare void @gtk_overlay_add_overlay(ptr, ptr)
-declare void @gtk_overlay_set_overlay_pass_through(ptr, ptr, i32)
 declare ptr @gtk_drawing_area_new()
 declare ptr @gtk_scrolled_window_new(ptr, ptr)
 declare void @gtk_scrolled_window_set_policy(ptr, i32, i32)
@@ -2731,14 +2730,11 @@ setup_win:
   call void @gtk_overlay_add_overlay(ptr %ov, ptr %sc)
   call void @gtk_widget_hide(ptr %sc)
 
-  ; Overlay child 2: pass-through GtkDrawingArea for tooltip & toast
-  %oda = call ptr @gtk_drawing_area_new()
-  store ptr %oda, ptr @g_overlay_da, align 8
-  call void @gtk_overlay_add_overlay(ptr %ov, ptr %oda)
-  call void @gtk_overlay_set_overlay_pass_through(ptr %ov, ptr %oda, i32 1)
+  ; Overlay tooltip & toast are painted in GtkOverlay's draw-after handler
+  ; (no extra GtkDrawingArea child, so its GdkWindow never intercepts clicks).
+  store ptr %ov, ptr @g_overlay_da, align 8
 
   call void @gtk_widget_show(ptr %da)
-  call void @gtk_widget_show(ptr %oda)
   call void @gtk_widget_show(ptr %ov)
 
   ; Language picker GtkPopover (Wayland xdg_popup native)
@@ -2792,7 +2788,7 @@ setup_win:
   %s9 = call i64 @g_signal_connect_data(ptr %da, ptr @s_sig_br, ptr @on_popup_btn_release, ptr null, ptr null, i32 0)
   %s10 = call i64 @g_signal_connect_data(ptr %da, ptr @s_sig_kp, ptr @on_popup_key_press, ptr null, ptr null, i32 0)
 
-  %s11 = call i64 @g_signal_connect_data(ptr %oda, ptr @s_sig_draw, ptr @on_overlay_draw, ptr null, ptr null, i32 0)
+  %s11 = call i64 @g_signal_connect_data(ptr %ov, ptr @s_sig_draw, ptr @on_overlay_draw, ptr null, ptr null, i32 1) ; G_CONNECT_AFTER
   %s12 = call i64 @g_signal_connect_data(ptr %tv, ptr @s_sig_kp, ptr @on_result_key_press, ptr null, ptr null, i32 0)
 
   %s13 = call i64 @g_signal_connect_data(ptr %pop, ptr @s_sig_cls, ptr @on_menu_closed, ptr null, ptr null, i32 0)
