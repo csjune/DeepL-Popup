@@ -3,7 +3,8 @@
 
 %struct.CodeNamePair = type { ptr, ptr }
 
-declare dllimport i16 @GetUserDefaultUILanguage()
+declare i32 @plat_system_is_korean()
+declare i32 @plat_is_linux()
 declare i32 @lml_str_cmp_icase(ptr, ptr)
 declare i32 @lml_wstr_len(ptr)
 declare i32 @lml_wstr_copy(ptr, i32, ptr)
@@ -22,10 +23,8 @@ declare i32 @lml_wstr_from_u32(ptr, i32, i32)
 @g_i18n_lang = internal global i32 0, align 4
 
 define dso_local i32 @i18n_system_language() minsize optsize {
-  %lid = call i16 @GetUserDefaultUILanguage()
-  %prim = and i16 %lid, 1023 ; primary LANGID (low 10 bits)
-  %is_ko = icmp eq i16 %prim, 18 ; LANG_KOREAN = 0x12
-  %r = zext i1 %is_ko to i32
+entry:
+  %r = call i32 @plat_system_is_korean()
   ret i32 %r
 }
 
@@ -114,6 +113,10 @@ define dso_local void @i18n_set(i32 %lang) minsize optsize {
 @ui_ko_26 = private unnamed_addr constant [9 x i16] [i16 51064, i16 53552, i16 54168, i16 51060, i16 49828, i16 32, i16 50616, i16 50612, i16 0], align 2 ; UI_IFACE_LANG KO
 @ui_en_27 = private unnamed_addr constant [7 x i16] [i16 83, i16 121, i16 115, i16 116, i16 101, i16 109, i16 0], align 2 ; UI_SYSTEM EN
 @ui_ko_27 = private unnamed_addr constant [7 x i16] [i16 49884, i16 49828, i16 53596, i16 32, i16 49444, i16 51221, i16 0], align 2 ; UI_SYSTEM KO
+@ui_en_19_linux = private unnamed_addr constant [104 x i16] [i16 84, i16 104, i16 101, i16 32, i16 107, i16 101, i16 121, i16 32, i16 105, i16 115, i16 32, i16 115, i16 116, i16 111, i16 114, i16 101, i16 100, i16 32, i16 105, i16 110, i16 32, i16 116, i16 104, i16 101, i16 32, i16 115, i16 121, i16 115, i16 116, i16 101, i16 109, i16 32, i16 107, i16 101, i16 121, i16 114, i16 105, i16 110, i16 103, i16 32, i16 40, i16 111, i16 114, i16 32, i16 97, i16 32, i16 108, i16 111, i16 99, i16 97, i16 108, i16 32, i16 48, i16 54, i16 48, i16 48, i16 32, i16 102, i16 105, i16 108, i16 101, i16 41, i16 46, i16 32, i16 83, i16 101, i16 108, i16 101, i16 99, i16 116, i16 101, i16 100, i16 32, i16 116, i16 101, i16 120, i16 116, i16 32, i16 105, i16 115, i16 32, i16 115, i16 101, i16 110, i16 116, i16 32, i16 116, i16 111, i16 32, i16 116, i16 104, i16 101, i16 32, i16 68, i16 101, i16 101, i16 112, i16 76, i16 32, i16 65, i16 80, i16 73, i16 46, i16 0], align 2 ; UI_PRIVACY_NOTE EN Linux
+@ui_ko_19_linux = private unnamed_addr constant [60 x i16] [i16 51064, i16 51613, i16 32, i16 53412, i16 45716, i16 32, i16 49884, i16 49828, i16 53596, i16 32, i16 53412, i16 47553, i16 40, i16 46608, i16 45716, i16 32, i16 47196, i16 52972, i16 32, i16 49444, i16 51221, i16 32, i16 54028, i16 51068, i16 41, i16 50640, i16 32, i16 51200, i16 51109, i16 46104, i16 44256, i16 44, i16 32, i16 49440, i16 53469, i16 54620, i16 32, i16 53581, i16 49828, i16 53944, i16 45716, i16 32, i16 68, i16 101, i16 101, i16 112, i16 76, i16 32, i16 65, i16 80, i16 73, i16 47196, i16 32, i16 51204, i16 49569, i16 46121, i16 45768, i16 45796, i16 46, i16 0], align 2 ; UI_PRIVACY_NOTE KO Linux
+@ui_en_21_linux = private unnamed_addr constant [16 x i16] [i16 76, i16 97, i16 117, i16 110, i16 99, i16 104, i16 32, i16 97, i16 116, i16 32, i16 108, i16 111, i16 103, i16 105, i16 110, i16 0], align 2 ; UI_LAUNCH_STARTUP EN Linux
+@ui_ko_21_linux = private unnamed_addr constant [12 x i16] [i16 47196, i16 44536, i16 51064, i16 32, i16 49884, i16 32, i16 51088, i16 46041, i16 32, i16 49892, i16 54665, i16 0], align 2 ; UI_LAUNCH_STARTUP KO Linux
 @g_ui_en = private unnamed_addr constant [28 x ptr] [ptr @ui_en_0, ptr @ui_en_1, ptr @ui_en_2, ptr @ui_en_3, ptr @ui_en_4, ptr @ui_en_5, ptr @ui_en_6, ptr @ui_en_7, ptr @ui_en_8, ptr @ui_en_9, ptr @ui_en_10, ptr @ui_en_11, ptr @ui_en_12, ptr @ui_en_13, ptr @ui_en_14, ptr @ui_en_15, ptr @ui_en_16, ptr @ui_en_17, ptr @ui_en_18, ptr @ui_en_19, ptr @ui_en_20, ptr @ui_en_21, ptr @ui_en_22, ptr @ui_en_23, ptr @ui_en_24, ptr @ui_en_25, ptr @ui_en_26, ptr @ui_en_27], align 8
 @g_ui_ko = private unnamed_addr constant [28 x ptr] [ptr @ui_ko_0, ptr @ui_ko_1, ptr @ui_ko_2, ptr @ui_ko_3, ptr @ui_ko_4, ptr @ui_ko_5, ptr @ui_ko_6, ptr @ui_ko_7, ptr @ui_ko_8, ptr @ui_ko_9, ptr @ui_ko_10, ptr @ui_ko_11, ptr @ui_ko_12, ptr @ui_ko_13, ptr @ui_ko_14, ptr @ui_ko_15, ptr @ui_ko_16, ptr @ui_ko_17, ptr @ui_ko_18, ptr @ui_ko_19, ptr @ui_ko_20, ptr @ui_ko_21, ptr @ui_ko_22, ptr @ui_ko_23, ptr @ui_ko_24, ptr @ui_ko_25, ptr @ui_ko_26, ptr @ui_ko_27], align 8
 @w_empty_str = private unnamed_addr constant [1 x i16] [i16 0], align 2
@@ -121,11 +124,27 @@ define dso_local void @i18n_set(i32 %lang) minsize optsize {
 define dso_local ptr @ui_str_w(i32 %id, i32 %lang) minsize optsize {
 entry:
   %oob = icmp uge i32 %id, 28
-  br i1 %oob, label %empty, label %lookup
+  br i1 %oob, label %empty, label %chk_lin
 empty:
   ret ptr @w_empty_str
-lookup:
+chk_lin:
   %is_ko = icmp ne i32 %lang, 0
+  %lin = call i32 @plat_is_linux()
+  %is_lin = icmp ne i32 %lin, 0
+  br i1 %is_lin, label %lin_override, label %lookup
+lin_override:
+  %is_19 = icmp eq i32 %id, 19
+  br i1 %is_19, label %ret_19, label %chk_21
+ret_19:
+  %p19 = select i1 %is_ko, ptr @ui_ko_19_linux, ptr @ui_en_19_linux
+  ret ptr %p19
+chk_21:
+  %is_21 = icmp eq i32 %id, 21
+  br i1 %is_21, label %ret_21, label %lookup
+ret_21:
+  %p21 = select i1 %is_ko, ptr @ui_ko_21_linux, ptr @ui_en_21_linux
+  ret ptr %p21
+lookup:
   %tbl = select i1 %is_ko, ptr @g_ui_ko, ptr @g_ui_en
   %idx = zext i32 %id to i64
   %slot = getelementptr ptr, ptr %tbl, i64 %idx

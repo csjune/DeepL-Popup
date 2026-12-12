@@ -1,46 +1,90 @@
 {
   "name": "deepl-popup",
   "version": "0.3.0",
-  "platforms": ["windows"],
-  "subsystem": "windows",
-  "entry": "WinMainCRTStartup",
-  "rc": "deepl-popup.rc",
-  "out": "build/deepl-popup.exe",
+  "platforms": ["windows", "linux"],
   "sources": [
     "ir/i18n_data.ll",
     "ir/json_settings.ll",
     "ir/state_placement.ll",
-    "ir/platform_http.ll",
-    "ir/render.ll",
-    "ir/popup.ll",
-    "ir/settings.ll",
-    "ir/tray_main.ll"
-  ],
-  "testSources": [
-    "ir/test_runner.ll"
-  ],
-  "testExclude": [
-    "ir/tray_main.ll"
-  ],
-  "winLibs": [
-    "kernel32.lib",
-    "user32.lib",
-    "gdi32.lib",
-    "shell32.lib",
-    "advapi32.lib",
-    "dwmapi.lib",
-    "shcore.lib",
-    "winhttp.lib"
+    "ir/render.ll"
   ],
   "dependencies": {
-    "lml/core": "github:lml-pkg/std@main#core",
-    "lml/json": "github:lml-pkg/std@main#json",
-    "lml/gfx": "github:lml-pkg/std@main#gfx",
-    "lml/win": "github:lml-pkg/std@main#win",
-    "lml/tray": "github:lml-pkg/std@main#tray",
-    "lml/http": "github:lml-pkg/std@main#http"
+    "lml/core": "github:lml-pkg/lml-std@main#core",
+    "lml/json": "github:lml-pkg/lml-std@main#json",
+    "lml/gfx": "github:lml-pkg/lml-std@main#gfx",
+    "lml/tray": "github:lml-pkg/lml-std@main#tray",
+    "lml/http": "github:lml-pkg/lml-std@main#http"
   },
   "devDependencies": {
-    "lml/test": "github:lml-pkg/std@main#test"
+    "lml/test": "github:lml-pkg/lml-std@main#test"
+  },
+  "targets": {
+    "windows": {
+      "subsystem": "windows",
+      "entry": "WinMainCRTStartup",
+      "rc": "deepl-popup.rc",
+      "out": "build/deepl-popup.exe",
+      "sources": [
+        "ir/settings_store_win.ll",
+        "ir/platform_http.ll",
+        "ir/render_win.ll",
+        "ir/popup.ll",
+        "ir/settings.ll",
+        "ir/tray_main.ll"
+      ],
+      "testSources": [
+        "ir/test_runner.ll"
+      ],
+      "testExclude": [
+        "ir/tray_main.ll"
+      ],
+      "winLibs": [
+        "kernel32.lib",
+        "user32.lib",
+        "gdi32.lib",
+        "shell32.lib",
+        "advapi32.lib",
+        "dwmapi.lib",
+        "shcore.lib",
+        "winhttp.lib"
+      ],
+      "dependencies": {
+        "lml/win": "github:lml-pkg/lml-std@main#win"
+      }
+    },
+    "linux": {
+      "allowCrt": true,
+      "entry": "main",
+      "out": "build/deepl-popup",
+      "sources": [
+        "ir/settings_store_linux.ll",
+        "ir/platform_linux.ll",
+        "ir/http_linux_app.ll",
+        "ir/render_linux.ll",
+        "ir/popup_linux.ll",
+        "ir/settings_linux.ll",
+        "ir/tray_main_linux.ll"
+      ],
+      "testSources": [
+        "ir/test_runner_linux.ll"
+      ],
+      "testExclude": [
+        "ir/tray_main_linux.ll"
+      ],
+      "libs": [
+        "-lgtk-3",
+        "-lgdk-3",
+        "-lpangocairo-1.0",
+        "-lpango-1.0",
+        "-lcairo",
+        "-lgio-2.0",
+        "-lgobject-2.0",
+        "-lglib-2.0",
+        "-lwayland-client",
+        "-lssl",
+        "-lcrypto",
+        "-lpthread"
+      ]
+    }
   }
 }

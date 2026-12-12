@@ -2,30 +2,43 @@
 
 [![CI](https://github.com/csjune/DeepL-Popup/actions/workflows/ci.yml/badge.svg)](https://github.com/csjune/DeepL-Popup/actions/workflows/ci.yml)
 
-A Windows tray app that translates selected text in a popup. Select text in any app, press **Ctrl+F9**, and the translation appears at the cursor. It is modeled on the DeepL desktop app's quick translate popup and uses the [DeepL API](https://www.deepl.com/pro-api).
+A Windows & Linux tray app that translates selected text in a popup. Select text in any app, press **Ctrl+F9**, and the translation appears at the cursor. It is modeled on the DeepL desktop app's quick translate popup and uses the [DeepL API](https://www.deepl.com/pro-api).
 
 > Unofficial project, not affiliated with or endorsed by DeepL SE. "DeepL" is a trademark of DeepL SE.
 
 ## Usage
 
-You need Windows 11 (x64) and a DeepL API key (Free or Pro). Enter the key in Settings from the tray menu.
+You need Windows 11 (x64) or Linux (x86_64, Wayland/X11 — tested on KDE Plasma 6 Wayland) and a DeepL API key (Free or Pro). Enter the key in Settings from the tray menu.
 
-The interface is in English or Korean. It follows the Windows display language; you can pick one in Settings.
+The interface is in English or Korean. It follows the OS display language (`LC_ALL`/`LC_MESSAGES`/`LANG` on Linux); you can pick one in Settings.
 
 | Key | Action |
 |---|---|
 | Ctrl+F9 | Translate the selected text |
 | Space | Choose the target language |
 | Ctrl+C | Copy the translation and close |
-| Enter, Ctrl+R | Replace the selection with the translation |
+| Enter, Ctrl+R | Replace the selection with the translation (copies to clipboard with a toast on Wayland) |
 | Esc | Close |
 
+### Windows
 The API key is stored in Windows Credential Manager, other settings in `%APPDATA%\DeepL Popup\settings.json`. Selected text is sent to the DeepL API.
+
+### Linux (KDE Plasma 6 / Wayland & X11)
+- **Tray & Shortcut**: Registers a `StatusNotifierItem` (`org.kde.StatusNotifierItem` + `com.canonical.dbusmenu`) tray icon and a global **Ctrl+F9** shortcut via `xdg-desktop-portal` (`GlobalShortcuts`).
+- **CLI & IPC**: Running `deepl-popup` again signals the running instance over `$XDG_RUNTIME_DIR/deepl-popup.sock`:
+  - `deepl-popup --translate` / `-t`: Capture current selection and translate
+  - `deepl-popup --settings`: Open the Settings window
+  - `deepl-popup --quit`: Exit the background instance
+  - `deepl-popup --version` / `-v`, `--help` / `-h`
+  - You can also bind `deepl-popup --translate` to any desktop shortcut if your compositor does not support `xdg-desktop-portal` `GlobalShortcuts`.
+- **Selection Capture**: Reads Wayland Primary Selection first (with Clipboard fallback) natively via `ext_data_control_v1` / `zwlr_data_control_v1` (`libwayland-client`), with GTK and KDE Klipper D-Bus fallbacks — no `wl-clipboard` required.
+- **API Key & Settings**: Checks `DEEPL_AUTH_KEY` first, then Secret Service (`org.freedesktop.secrets`, e.g. KWallet / GNOME Keyring), falling back to `$XDG_CONFIG_HOME/deepl-popup/api_key` (`0600`). Settings live in `$XDG_CONFIG_HOME/deepl-popup/settings.json` and autostart uses `$XDG_CONFIG_HOME/autostart/deepl-popup.desktop`.
 
 ## Build
 
-Written in pure LLVM IR (zero CRT — links only against standard Windows OS DLLs) using [`lml`](https://github.com/lml-pkg/lml) and [`lml-pkg/std`](https://github.com/lml-pkg/std).
+Written in 100% pure LLVM IR using [`lml`](https://github.com/lml-pkg/lml) and [`lml-pkg/lml-std`](https://github.com/lml-pkg/lml-std).
 
+### Windows (zero-CRT — standard OS DLLs only)
 **Requirements:** [`lml`](https://github.com/lml-pkg/lml), LLVM (`clang`, `lld-link`, `llvm-readobj`), and Windows 10/11 SDK (`rc.exe`, `.lib`s).
 
 ```powershell
@@ -35,9 +48,22 @@ lml test
 lml build
 ```
 
+### Linux (GTK3 + Cairo/Pango + `lml/gfx` + OpenSSL 3 + `libwayland-client`)
+**Requirements:** [`lml`](https://github.com/lml-pkg/lml), `clang`, and development libraries for GTK3, Wayland client, and OpenSSL 3.
+
+```sh
+# Ubuntu / Debian
+sudo apt install clang libgtk-3-dev libwayland-dev libssl-dev
+
+# Lint, test, and build release binary (build/deepl-popup)
+lml lint
+lml test
+lml build
+```
+
 English and Korean UI strings, messages, and 126 Korean language names are compiled into `ir/i18n_data.ll`. `tools\generate-icons.ps1` regenerates `assets\app.ico`, `assets\tray-light.ico`, and `assets\tray-dark.ico` and needs the [Galmuri14](https://github.com/quiple/galmuri) font installed.
 
-GitHub Actions checks version metadata consistency, runs `lml lint` and `lml test`, builds the release binary, and verifies zero CRT DLL imports on every push. To release, update the version in `lml.json`, `deepl-popup.rc`, `ir/i18n_data.ll`, and `ir/platform_http.ll` and push a matching tag such as `v0.2.0`.
+GitHub Actions checks version metadata consistency, runs `lml lint` and `lml test`, builds the release binary, and verifies zero CRT DLL imports on Windows on every push. To release, update the version in `lml.json`, `deepl-popup.rc`, `ir/i18n_data.ll`, and `ir/platform_http.ll` and push a matching tag such as `v0.2.0`.
 
 ## License
 

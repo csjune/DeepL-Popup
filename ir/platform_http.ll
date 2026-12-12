@@ -76,6 +76,7 @@ declare i32 @lml_http_request(ptr, ptr, ptr, ptr, i16, i32, ptr, ptr, ptr, i32, 
 
 ; Win32 imports (kernel32, user32, advapi32, shcore, winhttp)
 declare dllimport i32 @GetLastError()
+declare dllimport i16 @GetUserDefaultUILanguage()
 declare dllimport i64 @GetTickCount64()
 declare dllimport void @Sleep(i32)
 declare dllimport ptr @GetCurrentProcess()
@@ -1356,4 +1357,18 @@ fail_job:
   br label %done
 done:
   ret void
+}
+
+define dso_local i32 @plat_system_is_korean() minsize optsize {
+entry:
+  %lid = call i16 @GetUserDefaultUILanguage()
+  %prim = and i16 %lid, 1023 ; primary LANGID (low 10 bits)
+  %is_ko = icmp eq i16 %prim, 18 ; LANG_KOREAN = 0x12
+  %r = zext i1 %is_ko to i32
+  ret i32 %r
+}
+
+define dso_local i32 @plat_is_linux() minsize optsize {
+entry:
+  ret i32 0
 }
