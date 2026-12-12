@@ -73,6 +73,9 @@ declare i32 @plat_startup_set_enabled(i32)
 declare i32 @plat_is_apps_dark()
 declare void @plat_start_theme_watch(ptr)
 declare void @plat_start_global_shortcuts(ptr)
+declare void @plat_start_remote_desktop()
+declare i32 @plat_remote_desktop_ready()
+declare i32 @plat_send_paste()
 declare void @plat_stop_portals()
 declare void @plat_capture_anchor(ptr)
 declare ptr @plat_capture_selection()
@@ -795,6 +798,12 @@ done:
   ret void
 }
 
+define internal i32 @on_replace_paste_timer(ptr %ud) minsize optsize {
+entry:
+  %r = call i32 @plat_send_paste()
+  ret i32 0
+}
+
 define dso_local void @app_on_popup_replace() minsize optsize {
 entry:
   %txt = call ptr @state_get_translation()
@@ -804,7 +813,15 @@ do_copy:
   %ok = call i32 @plat_copy_text(ptr %txt)
   %is_ok = icmp ne i32 %ok, 0
   %lang = call i32 @i18n_current()
-  br i1 %is_ok, label %show_toast, label %fail
+  br i1 %is_ok, label %chk_rd, label %fail
+chk_rd:
+  %rd = call i32 @plat_remote_desktop_ready()
+  %has_rd = icmp ne i32 %rd, 0
+  br i1 %has_rd, label %auto_paste, label %show_toast
+auto_paste:
+  call void @app_hide_popup()
+  %tid = call i32 @g_timeout_add(i32 120, ptr @on_replace_paste_timer, ptr null)
+  ret void
 show_toast:
   %is_ko = icmp ne i32 %lang, 0
   %tm = select i1 %is_ko, ptr @w_toast_replace_ko, ptr @w_toast_replace_en
@@ -1186,10 +1203,11 @@ cfg_tray:
 init_theme:
   call void @app_apply_theme()
 
-  ; Start IPC server, portal theme watcher, portal GlobalShortcuts, and Unix signal handlers
+  ; Start IPC server, portal theme watcher, GlobalShortcuts, RemoteDesktop, and Unix signal handlers
   %ipc_ok = call i32 @plat_ipc_start_server(ptr @on_ipc_cmd)
   call void @plat_start_theme_watch(ptr @on_theme_changed)
   call void @plat_start_global_shortcuts(ptr @on_shortcut_triggered)
+  call void @plat_start_remote_desktop()
   %sig_int = call i32 @g_unix_signal_add(i32 2, ptr @on_unix_signal, ptr null)
   %sig_term = call i32 @g_unix_signal_add(i32 15, ptr @on_unix_signal, ptr null)
 

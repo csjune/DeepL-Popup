@@ -5,7 +5,8 @@
 ;   - XDG Autostart .desktop management
 ;   - xdg-desktop-portal Settings (dark/light theme detection + live watch)
 ;   - xdg-desktop-portal GlobalShortcuts (Ctrl+Shift+F9 registration + Activated signal)
-;   - Wayland/X11 selection capture (Primary Selection -> Clipboard) & clipboard copy
+;   - xdg-desktop-portal RemoteDesktop v2 (Ctrl+C selection capture & Ctrl+V replace)
+;   - Wayland/X11 selection capture (Primary Selection -> RemoteDesktop Ctrl+C -> Clipboard) & copy
 ;   - GDK cursor & monitor work area anchor capture
 
 %struct.WorkArea = type { i32, i32, i32, i32, float }
@@ -17,8 +18,8 @@
 %struct.WlInterface = type { ptr, i32, i32, ptr, i32, ptr }
 %struct.WlOfferSlot = type { ptr, i32, [64 x i8] }
 ; 0: seat_name, 1: has_seat, 2: ext_name, 3: has_ext, 4: wlr_name, 5: wlr_ver, 6: has_wlr,
-; 7: offer_cnt, 8: prim_offer, 9: sel_offer, 10: slots[8]
-%struct.WlCapState = type { i32, i32, i32, i32, i32, i32, i32, i32, ptr, ptr, [8 x %struct.WlOfferSlot] }
+; 7: offer_cnt, 8: prim_offer, 9: sel_offer, 10: sel_changed, 11: slots[8]
+%struct.WlCapState = type { i32, i32, i32, i32, i32, i32, i32, i32, ptr, ptr, i32, [8 x %struct.WlOfferSlot] }
 
 ; lml/core imports
 declare ptr @memset(ptr, i32, i64)
@@ -56,6 +57,7 @@ declare i32 @accept(i32, ptr, ptr)
 declare i32 @connect(i32, ptr, i32)
 declare i32 @pipe(ptr)
 declare i32 @poll(ptr, i64, i32)
+declare i32 @usleep(i32)
 
 ; Wayland client imports (ext_data_control_v1 + zwlr_data_control_v1)
 @wl_registry_interface = external constant %struct.WlInterface
@@ -64,6 +66,9 @@ declare ptr @wl_display_connect(ptr)
 declare void @wl_display_disconnect(ptr)
 declare i32 @wl_display_roundtrip(ptr)
 declare i32 @wl_display_flush(ptr)
+declare i32 @wl_display_get_fd(ptr)
+declare i32 @wl_display_dispatch(ptr)
+declare i32 @wl_display_dispatch_pending(ptr)
 declare ptr @wl_proxy_marshal_flags(ptr, i32, ptr, i32, i32, ...)
 declare i32 @wl_proxy_add_listener(ptr, ptr, ptr)
 declare void @wl_proxy_destroy(ptr)
@@ -82,6 +87,8 @@ declare i32 @g_dbus_connection_signal_subscribe(ptr, ptr, ptr, ptr, ptr, ptr, i3
 declare void @g_dbus_connection_signal_unsubscribe(ptr, i32)
 declare ptr @g_variant_new_string(ptr)
 declare ptr @g_variant_new_object_path(ptr)
+declare ptr @g_variant_new_int32(i32)
+declare ptr @g_variant_new_uint32(i32)
 declare ptr @g_variant_new_variant(ptr)
 declare ptr @g_variant_new_tuple(ptr, i64)
 declare ptr @g_variant_new_dict_entry(ptr, ptr)
@@ -270,6 +277,29 @@ declare void @gtk_clipboard_store(ptr)
 @vt_asv = private unnamed_addr constant [6 x i8] c"a{sv}\00", align 1
 @vt_gs_arr = private unnamed_addr constant [10 x i8] c"a(sa{sv})\00", align 1
 
+; RemoteDesktop v2 portal strings
+@s_portal_rd = private unnamed_addr constant [37 x i8] c"org.freedesktop.portal.RemoteDesktop\00", align 1
+@s_portal_sess = private unnamed_addr constant [31 x i8] c"org.freedesktop.portal.Session\00", align 1
+@s_m_seldev = private unnamed_addr constant [14 x i8] c"SelectDevices\00", align 1
+@s_m_start = private unnamed_addr constant [6 x i8] c"Start\00", align 1
+@s_m_nkk = private unnamed_addr constant [22 x i8] c"NotifyKeyboardKeycode\00", align 1
+@s_m_close = private unnamed_addr constant [6 x i8] c"Close\00", align 1
+@s_sig_closed = private unnamed_addr constant [7 x i8] c"Closed\00", align 1
+@s_k_types = private unnamed_addr constant [6 x i8] c"types\00", align 1
+@s_k_pmode = private unnamed_addr constant [13 x i8] c"persist_mode\00", align 1
+@s_k_rtok = private unnamed_addr constant [14 x i8] c"restore_token\00", align 1
+@s_k_devs = private unnamed_addr constant [8 x i8] c"devices\00", align 1
+@s_v_rd_cs1 = private unnamed_addr constant [14 x i8] c"deepl_rd_cs_1\00", align 1
+@s_v_rd_ss1 = private unnamed_addr constant [14 x i8] c"deepl_rd_ss_1\00", align 1
+@s_v_rd_sd1 = private unnamed_addr constant [14 x i8] c"deepl_rd_sd_1\00", align 1
+@s_v_rd_st1 = private unnamed_addr constant [14 x i8] c"deepl_rd_st_1\00", align 1
+@s_v_rd_cs2 = private unnamed_addr constant [14 x i8] c"deepl_rd_cs_2\00", align 1
+@s_v_rd_ss2 = private unnamed_addr constant [14 x i8] c"deepl_rd_ss_2\00", align 1
+@s_v_rd_sd2 = private unnamed_addr constant [14 x i8] c"deepl_rd_sd_2\00", align 1
+@s_v_rd_st2 = private unnamed_addr constant [14 x i8] c"deepl_rd_st_2\00", align 1
+@s_dp_dir = private unnamed_addr constant [13 x i8] c"/deepl-popup\00", align 1
+@s_rd_tok_file = private unnamed_addr constant [10 x i8] c"/rd_token\00", align 1
+
 ; Module globals
 @g_ipc_fd = internal global i32 -1, align 4
 @g_ipc_watch = internal global i32 0, align 4
@@ -285,6 +315,17 @@ declare void @gtk_clipboard_store(ptr)
 @g_gs_cs_req = internal global [256 x i8] zeroinitializer, align 1
 @g_gs_ls_req = internal global [256 x i8] zeroinitializer, align 1
 @g_gs_sess = internal global [256 x i8] zeroinitializer, align 1
+
+; RemoteDesktop session state
+@g_rd_req_sub = internal global i32 0, align 4
+@g_rd_cls_sub = internal global i32 0, align 4
+@g_rd_cs_req = internal global [256 x i8] zeroinitializer, align 1
+@g_rd_sd_req = internal global [256 x i8] zeroinitializer, align 1
+@g_rd_st_req = internal global [256 x i8] zeroinitializer, align 1
+@g_rd_sess = internal global [256 x i8] zeroinitializer, align 1
+@g_rd_tok_used = internal global i32 0, align 4
+@g_rd_retried = internal global i32 0, align 4
+@g_rd_ready = internal global i32 0, align 4
 
 ; ============================================================================
 ; OS Identity & System Locale
@@ -957,12 +998,481 @@ done:
   ret void
 }
 
+define internal void @gs_dict_u32(ptr %builder, ptr %k, i32 %v) minsize optsize {
+entry:
+  %vk = call ptr @g_variant_new_string(ptr %k)
+  %vu = call ptr @g_variant_new_uint32(i32 %v)
+  %vv = call ptr @g_variant_new_variant(ptr %vu)
+  %de = call ptr @g_variant_new_dict_entry(ptr %vk, ptr %vv)
+  call void @g_variant_builder_add_value(ptr %builder, ptr %de)
+  ret void
+}
+
+; ============================================================================
+; xdg-desktop-portal RemoteDesktop v2 (Ctrl+C capture & Ctrl+V replace)
+; ============================================================================
+
+define internal i32 @rd_token_path(ptr %out, i32 %cap, i32 %create_dirs) minsize optsize {
+entry:
+  %xdg = call ptr @getenv(ptr @s_xdg_cfg)
+  %hx = icmp ne ptr %xdg, null
+  br i1 %hx, label %chk_x0, label %use_home
+chk_x0:
+  %x0 = load i8, ptr %xdg, align 1
+  %nx = icmp ne i8 %x0, 0
+  br i1 %nx, label %cp_xdg, label %use_home
+cp_xdg:
+  %c1 = call i32 @lml_str_copy(ptr %out, i32 %cap, ptr %xdg)
+  br label %mk_dir
+use_home:
+  %hm = call ptr @getenv(ptr @s_home)
+  %hh = icmp ne ptr %hm, null
+  br i1 %hh, label %cp_hm, label %fail
+cp_hm:
+  %c2 = call i32 @lml_str_copy(ptr %out, i32 %cap, ptr %hm)
+  %c3 = call i32 @lml_str_append(ptr %out, i32 %cap, ptr @s_dot_cfg)
+  br label %mk_dir
+mk_dir:
+  %do_mk = icmp ne i32 %create_dirs, 0
+  br i1 %do_mk, label %mkdir1, label %add_sub
+mkdir1:
+  %m1 = call i32 @mkdir(ptr %out, i32 448) ; 0700
+  br label %add_sub
+add_sub:
+  %c4 = call i32 @lml_str_append(ptr %out, i32 %cap, ptr @s_dp_dir)
+  br i1 %do_mk, label %mkdir2, label %add_file
+mkdir2:
+  %m2 = call i32 @mkdir(ptr %out, i32 448) ; 0700
+  br label %add_file
+add_file:
+  %c5 = call i32 @lml_str_append(ptr %out, i32 %cap, ptr @s_rd_tok_file)
+  ret i32 1
+fail:
+  ret i32 0
+}
+
+define internal i32 @rd_load_token(ptr %out, i32 %cap) minsize optsize {
+entry:
+  %path = alloca [512 x i8], align 1
+  %ok = call i32 @rd_token_path(ptr %path, i32 512, i32 0)
+  %is_ok = icmp ne i32 %ok, 0
+  br i1 %is_ok, label %do_open, label %ret0
+do_open:
+  %fd = call i32 (ptr, i32, ...) @open(ptr %path, i32 524288) ; O_RDONLY | O_CLOEXEC
+  %fd_ok = icmp sge i32 %fd, 0
+  br i1 %fd_ok, label %do_read, label %ret0
+do_read:
+  %max_r = sub i32 %cap, 1
+  %max64 = sext i32 %max_r to i64
+  %n = call i64 @read(i32 %fd, ptr %out, i64 %max64)
+  %cl = call i32 @close(i32 %fd)
+  %pos = icmp sgt i64 %n, 0
+  br i1 %pos, label %trim, label %ret0
+trim:
+  %len0 = trunc i64 %n to i32
+  br label %trim_loop
+trim_loop:
+  %len = phi i32 [ %len0, %trim ], [ %len1, %trim_step ]
+  %gt0 = icmp sgt i32 %len, 0
+  br i1 %gt0, label %chk_end, label %fin
+chk_end:
+  %len1 = sub i32 %len, 1
+  %l64 = sext i32 %len1 to i64
+  %cp = getelementptr i8, ptr %out, i64 %l64
+  %ch = load i8, ptr %cp, align 1
+  %is_nl = icmp eq i8 %ch, 10
+  %is_cr = icmp eq i8 %ch, 13
+  %is_sp = icmp eq i8 %ch, 32
+  %w1 = or i1 %is_nl, %is_cr
+  %ws = or i1 %w1, %is_sp
+  br i1 %ws, label %trim_step, label %fin
+trim_step:
+  br label %trim_loop
+fin:
+  %f64 = sext i32 %len to i64
+  %zp = getelementptr i8, ptr %out, i64 %f64
+  store i8 0, ptr %zp, align 1
+  ret i32 %len
+ret0:
+  store i8 0, ptr %out, align 1
+  ret i32 0
+}
+
+define internal void @rd_save_token(ptr %tok) minsize optsize {
+entry:
+  %path = alloca [512 x i8], align 1
+  %len = call i32 @lml_str_len(ptr %tok)
+  %pos = icmp sgt i32 %len, 0
+  br i1 %pos, label %get_p, label %done
+get_p:
+  %ok = call i32 @rd_token_path(ptr %path, i32 512, i32 1)
+  %is_ok = icmp ne i32 %ok, 0
+  br i1 %is_ok, label %do_open, label %done
+do_open:
+  ; O_WRONLY(1) | O_CREAT(64) | O_TRUNC(512) | O_CLOEXEC(524288) = 524865, mode 0600 = 384
+  %fd = call i32 (ptr, i32, ...) @open(ptr %path, i32 524865, i32 384)
+  %fd_ok = icmp sge i32 %fd, 0
+  br i1 %fd_ok, label %do_wr, label %done
+do_wr:
+  %l64 = sext i32 %len to i64
+  %w = call i64 @write(i32 %fd, ptr %tok, i64 %l64)
+  %cl = call i32 @close(i32 %fd)
+  br label %done
+done:
+  ret void
+}
+
+define internal void @rd_clear_token() minsize optsize {
+entry:
+  %path = alloca [512 x i8], align 1
+  %ok = call i32 @rd_token_path(ptr %path, i32 512, i32 0)
+  %is_ok = icmp ne i32 %ok, 0
+  br i1 %is_ok, label %do_rm, label %done
+do_rm:
+  %u = call i32 @unlink(ptr %path)
+  br label %done
+done:
+  ret void
+}
+
+define internal void @rd_close_session(ptr %conn, ptr %sess_buf) minsize optsize {
+entry:
+  %s0 = load i8, ptr %sess_buf, align 1
+  %has = icmp ne i8 %s0, 0
+  br i1 %has, label %do_close, label %done
+do_close:
+  %rep = call ptr @g_dbus_connection_call_sync(ptr %conn, ptr @s_portal_bus, ptr %sess_buf, ptr @s_portal_sess, ptr @s_m_close, ptr null, ptr null, i32 0, i32 1000, ptr null, ptr null)
+  %hr = icmp ne ptr %rep, null
+  br i1 %hr, label %unref_r, label %clr
+unref_r:
+  call void @g_variant_unref(ptr %rep)
+  br label %clr
+clr:
+  store i8 0, ptr %sess_buf, align 1
+  br label %done
+done:
+  ret void
+}
+
+define internal void @on_rd_session_closed(ptr %conn, ptr %sender, ptr %path, ptr %iface, ptr %sig, ptr %params, ptr %ud) minsize optsize {
+entry:
+  store i32 0, ptr @g_rd_ready, align 4
+  store i8 0, ptr @g_rd_sess, align 1
+  ret void
+}
+
+define internal void @rd_begin_create_session(ptr %conn, i32 %retry_idx) minsize optsize {
+entry:
+  %b_opts = alloca [128 x i8], align 8
+  %arg1 = alloca [1 x ptr], align 8
+  %is_r = icmp ne i32 %retry_idx, 0
+  %t_cs = select i1 %is_r, ptr @s_v_rd_cs2, ptr @s_v_rd_cs1
+  %t_ss = select i1 %is_r, ptr @s_v_rd_ss2, ptr @s_v_rd_ss1
+  call void @g_variant_builder_init(ptr %b_opts, ptr @vt_asv)
+  call void @gs_dict_str(ptr %b_opts, ptr @s_k_htok, ptr %t_cs)
+  call void @gs_dict_str(ptr %b_opts, ptr @s_k_stok, ptr %t_ss)
+  %v_opts = call ptr @g_variant_builder_end(ptr %b_opts)
+  %a0 = getelementptr [1 x ptr], ptr %arg1, i64 0, i64 0
+  store ptr %v_opts, ptr %a0, align 8
+  %tup = call ptr @g_variant_new_tuple(ptr %arg1, i64 1)
+  %rep = call ptr @g_dbus_connection_call_sync(ptr %conn, ptr @s_portal_bus, ptr @s_portal_path, ptr @s_portal_rd, ptr @s_m_csess, ptr %tup, ptr null, i32 0, i32 3000, ptr null, ptr null)
+  %rok = icmp ne ptr %rep, null
+  br i1 %rok, label %save_req, label %done
+save_req:
+  %r0 = call ptr @g_variant_get_child_value(ptr %rep, i64 0)
+  %rs = call ptr @g_variant_get_string(ptr %r0, ptr null)
+  %cp = call i32 @lml_str_copy(ptr @g_rd_cs_req, i32 256, ptr %rs)
+  call void @g_variant_unref(ptr %r0)
+  call void @g_variant_unref(ptr %rep)
+  br label %done
+done:
+  ret void
+}
+
+define internal void @on_rd_request_resp(ptr %conn, ptr %sender, ptr %path, ptr %iface, ptr %sig, ptr %params, ptr %ud) minsize optsize {
+entry:
+  %b_opts = alloca [128 x i8], align 8
+  %args2 = alloca [2 x ptr], align 8
+  %args3 = alloca [3 x ptr], align 8
+  %tok_buf = alloca [256 x i8], align 1
+
+  %c0 = call ptr @g_variant_get_child_value(ptr %params, i64 0)
+  %code = call i32 @g_variant_get_uint32(ptr %c0)
+  call void @g_variant_unref(ptr %c0)
+
+  %is_cs = call i32 @lml_str_eq(ptr %path, ptr @g_rd_cs_req)
+  %cs_b = icmp ne i32 %is_cs, 0
+  br i1 %cs_b, label %handle_cs, label %chk_sd
+
+handle_cs:
+  store i8 0, ptr @g_rd_cs_req, align 1
+  %ok_cs = icmp eq i32 %code, 0
+  br i1 %ok_cs, label %cs_parse, label %done
+cs_parse:
+  %res_cs = call ptr @g_variant_get_child_value(ptr %params, i64 1)
+  %sh_v = call ptr @g_variant_lookup_value(ptr %res_cs, ptr @s_k_shnd, ptr @vt_s)
+  call void @g_variant_unref(ptr %res_cs)
+  %has_sh = icmp ne ptr %sh_v, null
+  br i1 %has_sh, label %cs_seldev, label %done
+cs_seldev:
+  %sh_s = call ptr @g_variant_get_string(ptr %sh_v, ptr null)
+  %cp_sh = call i32 @lml_str_copy(ptr @g_rd_sess, i32 256, ptr %sh_s)
+  call void @g_variant_unref(ptr %sh_v)
+
+  ; Subscribe to Session.Closed on the new session path
+  %old_sub = load i32, ptr @g_rd_cls_sub, align 4
+  %has_os = icmp ne i32 %old_sub, 0
+  br i1 %has_os, label %unsub_old, label %sub_cls
+unsub_old:
+  call void @g_dbus_connection_signal_unsubscribe(ptr %conn, i32 %old_sub)
+  br label %sub_cls
+sub_cls:
+  %csid = call i32 @g_dbus_connection_signal_subscribe(ptr %conn, ptr @s_portal_bus, ptr @s_portal_sess, ptr @s_sig_closed, ptr @g_rd_sess, ptr null, i32 0, ptr @on_rd_session_closed, ptr null, ptr null)
+  store i32 %csid, ptr @g_rd_cls_sub, align 4
+
+  ; SelectDevices(session, {"handle_token": ..., "types": u(1=KEYBOARD), "persist_mode": u(2), ["restore_token": ...]})
+  %retried = load i32, ptr @g_rd_retried, align 4
+  %is_r1 = icmp ne i32 %retried, 0
+  %t_sd = select i1 %is_r1, ptr @s_v_rd_sd2, ptr @s_v_rd_sd1
+  call void @g_variant_builder_init(ptr %b_opts, ptr @vt_asv)
+  call void @gs_dict_str(ptr %b_opts, ptr @s_k_htok, ptr %t_sd)
+  call void @gs_dict_u32(ptr %b_opts, ptr @s_k_types, i32 1) ; KEYBOARD only
+  call void @gs_dict_u32(ptr %b_opts, ptr @s_k_pmode, i32 2) ; PERSIST_EXPLICITLY_REVOKED
+  %tlen = call i32 @rd_load_token(ptr %tok_buf, i32 256)
+  %has_tok = icmp sgt i32 %tlen, 0
+  ; Only use stored token on first attempt (retried == 0)
+  %not_ret = icmp eq i32 %retried, 0
+  %do_tok = and i1 %has_tok, %not_ret
+  br i1 %do_tok, label %add_tok, label %no_tok
+add_tok:
+  store i32 1, ptr @g_rd_tok_used, align 4
+  call void @gs_dict_str(ptr %b_opts, ptr @s_k_rtok, ptr %tok_buf)
+  br label %call_sd
+no_tok:
+  store i32 0, ptr @g_rd_tok_used, align 4
+  br label %call_sd
+call_sd:
+  %v_sdopts = call ptr @g_variant_builder_end(ptr %b_opts)
+  %v_sess1 = call ptr @g_variant_new_object_path(ptr @g_rd_sess)
+  %a20 = getelementptr [2 x ptr], ptr %args2, i64 0, i64 0
+  %a21 = getelementptr [2 x ptr], ptr %args2, i64 0, i64 1
+  store ptr %v_sess1, ptr %a20, align 8
+  store ptr %v_sdopts, ptr %a21, align 8
+  %tup_sd = call ptr @g_variant_new_tuple(ptr %args2, i64 2)
+  %rep_sd = call ptr @g_dbus_connection_call_sync(ptr %conn, ptr @s_portal_bus, ptr @s_portal_path, ptr @s_portal_rd, ptr @s_m_seldev, ptr %tup_sd, ptr null, i32 0, i32 3000, ptr null, ptr null)
+  %rok_sd = icmp ne ptr %rep_sd, null
+  br i1 %rok_sd, label %save_sd, label %done
+save_sd:
+  %sd0 = call ptr @g_variant_get_child_value(ptr %rep_sd, i64 0)
+  %sds = call ptr @g_variant_get_string(ptr %sd0, ptr null)
+  %cp_sd = call i32 @lml_str_copy(ptr @g_rd_sd_req, i32 256, ptr %sds)
+  call void @g_variant_unref(ptr %sd0)
+  call void @g_variant_unref(ptr %rep_sd)
+  br label %done
+
+chk_sd:
+  %is_sd = call i32 @lml_str_eq(ptr %path, ptr @g_rd_sd_req)
+  %sd_b = icmp ne i32 %is_sd, 0
+  br i1 %sd_b, label %handle_sd, label %chk_st
+
+handle_sd:
+  store i8 0, ptr @g_rd_sd_req, align 1
+  %ok_sd = icmp eq i32 %code, 0
+  br i1 %ok_sd, label %call_start, label %done
+call_start:
+  %ret2 = load i32, ptr @g_rd_retried, align 4
+  %is_r2 = icmp ne i32 %ret2, 0
+  %t_st = select i1 %is_r2, ptr @s_v_rd_st2, ptr @s_v_rd_st1
+  call void @g_variant_builder_init(ptr %b_opts, ptr @vt_asv)
+  call void @gs_dict_str(ptr %b_opts, ptr @s_k_htok, ptr %t_st)
+  %v_stopts = call ptr @g_variant_builder_end(ptr %b_opts)
+  %v_sess2 = call ptr @g_variant_new_object_path(ptr @g_rd_sess)
+  %v_pwin = call ptr @g_variant_new_string(ptr @s_v_empty)
+  %a30 = getelementptr [3 x ptr], ptr %args3, i64 0, i64 0
+  %a31 = getelementptr [3 x ptr], ptr %args3, i64 0, i64 1
+  %a32 = getelementptr [3 x ptr], ptr %args3, i64 0, i64 2
+  store ptr %v_sess2, ptr %a30, align 8
+  store ptr %v_pwin, ptr %a31, align 8
+  store ptr %v_stopts, ptr %a32, align 8
+  %tup_st = call ptr @g_variant_new_tuple(ptr %args3, i64 3)
+  %rep_st = call ptr @g_dbus_connection_call_sync(ptr %conn, ptr @s_portal_bus, ptr @s_portal_path, ptr @s_portal_rd, ptr @s_m_start, ptr %tup_st, ptr null, i32 0, i32 5000, ptr null, ptr null)
+  %rok_st = icmp ne ptr %rep_st, null
+  br i1 %rok_st, label %save_st, label %done
+save_st:
+  %st0 = call ptr @g_variant_get_child_value(ptr %rep_st, i64 0)
+  %sts = call ptr @g_variant_get_string(ptr %st0, ptr null)
+  %cp_st = call i32 @lml_str_copy(ptr @g_rd_st_req, i32 256, ptr %sts)
+  call void @g_variant_unref(ptr %st0)
+  call void @g_variant_unref(ptr %rep_st)
+  br label %done
+
+chk_st:
+  %is_st = call i32 @lml_str_eq(ptr %path, ptr @g_rd_st_req)
+  %st_b = icmp ne i32 %is_st, 0
+  br i1 %st_b, label %handle_st, label %done
+
+handle_st:
+  store i8 0, ptr @g_rd_st_req, align 1
+  %ok_st = icmp eq i32 %code, 0
+  br i1 %ok_st, label %st_ok, label %st_fail
+st_ok:
+  %res_st = call ptr @g_variant_get_child_value(ptr %params, i64 1)
+  %rt_v = call ptr @g_variant_lookup_value(ptr %res_st, ptr @s_k_rtok, ptr @vt_s)
+  %has_rt = icmp ne ptr %rt_v, null
+  br i1 %has_rt, label %save_rt, label %chk_devs
+save_rt:
+  %rt_s = call ptr @g_variant_get_string(ptr %rt_v, ptr null)
+  call void @rd_save_token(ptr %rt_s)
+  call void @g_variant_unref(ptr %rt_v)
+  br label %chk_devs
+chk_devs:
+  %dv_v = call ptr @g_variant_lookup_value(ptr %res_st, ptr @s_k_devs, ptr @vt_u)
+  call void @g_variant_unref(ptr %res_st)
+  %has_dv = icmp ne ptr %dv_v, null
+  br i1 %has_dv, label %chk_kbd, label %mark_rdy
+chk_kbd:
+  %dv = call i32 @g_variant_get_uint32(ptr %dv_v)
+  call void @g_variant_unref(ptr %dv_v)
+  %has_k = and i32 %dv, 1
+  %k_ok = icmp ne i32 %has_k, 0
+  br i1 %k_ok, label %mark_rdy, label %done
+mark_rdy:
+  store i32 1, ptr @g_rd_ready, align 4
+  br label %done
+
+st_fail:
+  ; If a stale stored restore_token failed, clear it and retry once without token
+  %used = load i32, ptr @g_rd_tok_used, align 4
+  %ret3 = load i32, ptr @g_rd_retried, align 4
+  %u_b = icmp ne i32 %used, 0
+  %r_b = icmp eq i32 %ret3, 0
+  %do_retry = and i1 %u_b, %r_b
+  br i1 %do_retry, label %retry_fresh, label %done
+retry_fresh:
+  store i32 1, ptr @g_rd_retried, align 4
+  call void @rd_clear_token()
+  call void @rd_close_session(ptr %conn, ptr @g_rd_sess)
+  call void @rd_begin_create_session(ptr %conn, i32 1)
+  br label %done
+
+done:
+  ret void
+}
+
+define dso_local void @plat_start_remote_desktop() minsize optsize {
+entry:
+  store i32 0, ptr @g_rd_ready, align 4
+  store i32 0, ptr @g_rd_retried, align 4
+  %conn = call ptr @ensure_portal_conn()
+  %cok = icmp ne ptr %conn, null
+  br i1 %cok, label %sub, label %done
+sub:
+  %s = call i32 @g_dbus_connection_signal_subscribe(ptr %conn, ptr @s_portal_bus, ptr @s_portal_req, ptr @s_sig_resp, ptr null, ptr null, i32 0, ptr @on_rd_request_resp, ptr null, ptr null)
+  store i32 %s, ptr @g_rd_req_sub, align 4
+  call void @rd_begin_create_session(ptr %conn, i32 0)
+  br label %done
+done:
+  ret void
+}
+
+define dso_local i32 @plat_remote_desktop_ready() minsize optsize {
+entry:
+  %r = load i32, ptr @g_rd_ready, align 4
+  ret i32 %r
+}
+
+define internal i32 @rd_send_key(i32 %keycode, i32 %state) minsize optsize {
+entry:
+  %b_opts = alloca [128 x i8], align 8
+  %args = alloca [4 x ptr], align 8
+  %rdy = load i32, ptr @g_rd_ready, align 4
+  %ok_r = icmp ne i32 %rdy, 0
+  br i1 %ok_r, label %chk_conn, label %ret0
+chk_conn:
+  %conn = load ptr, ptr @g_portal_conn, align 8
+  %hc = icmp ne ptr %conn, null
+  %s0 = load i8, ptr @g_rd_sess, align 1
+  %hs = icmp ne i8 %s0, 0
+  %ok = and i1 %hc, %hs
+  br i1 %ok, label %do_call, label %ret0
+do_call:
+  call void @g_variant_builder_init(ptr %b_opts, ptr @vt_asv)
+  %v_opts = call ptr @g_variant_builder_end(ptr %b_opts)
+  %v_sess = call ptr @g_variant_new_object_path(ptr @g_rd_sess)
+  %v_kc = call ptr @g_variant_new_int32(i32 %keycode)
+  %v_st = call ptr @g_variant_new_uint32(i32 %state)
+  %a0 = getelementptr [4 x ptr], ptr %args, i64 0, i64 0
+  %a1 = getelementptr [4 x ptr], ptr %args, i64 0, i64 1
+  %a2 = getelementptr [4 x ptr], ptr %args, i64 0, i64 2
+  %a3 = getelementptr [4 x ptr], ptr %args, i64 0, i64 3
+  store ptr %v_sess, ptr %a0, align 8
+  store ptr %v_opts, ptr %a1, align 8
+  store ptr %v_kc, ptr %a2, align 8
+  store ptr %v_st, ptr %a3, align 8
+  %tup = call ptr @g_variant_new_tuple(ptr %args, i64 4)
+  %rep = call ptr @g_dbus_connection_call_sync(ptr %conn, ptr @s_portal_bus, ptr @s_portal_path, ptr @s_portal_rd, ptr @s_m_nkk, ptr %tup, ptr null, i32 0, i32 1000, ptr null, ptr null)
+  %hr = icmp ne ptr %rep, null
+  br i1 %hr, label %ok_ret, label %ret0
+ok_ret:
+  call void @g_variant_unref(ptr %rep)
+  ret i32 1
+ret0:
+  ret i32 0
+}
+
+define internal void @rd_release_shortcut_mods() minsize optsize {
+entry:
+  ; Release F9, Shift, Alt, Meta, Ctrl so hotkey chord never leaks into Ctrl+C
+  %k1 = call i32 @rd_send_key(i32 67, i32 0)  ; KEY_F9
+  %k2 = call i32 @rd_send_key(i32 42, i32 0)  ; KEY_LEFTSHIFT
+  %k3 = call i32 @rd_send_key(i32 54, i32 0)  ; KEY_RIGHTSHIFT
+  %k4 = call i32 @rd_send_key(i32 56, i32 0)  ; KEY_LEFTALT
+  %k5 = call i32 @rd_send_key(i32 100, i32 0) ; KEY_RIGHTALT
+  %k6 = call i32 @rd_send_key(i32 125, i32 0) ; KEY_LEFTMETA
+  %k7 = call i32 @rd_send_key(i32 126, i32 0) ; KEY_RIGHTMETA
+  %k8 = call i32 @rd_send_key(i32 29, i32 0)  ; KEY_LEFTCTRL
+  %k9 = call i32 @rd_send_key(i32 97, i32 0)  ; KEY_RIGHTCTRL
+  ret void
+}
+
+define internal i32 @rd_send_ctrl_key(i32 %keycode) minsize optsize {
+entry:
+  %r1 = call i32 @rd_send_key(i32 29, i32 1) ; KEY_LEFTCTRL down
+  %ok1 = icmp ne i32 %r1, 0
+  br i1 %ok1, label %s2, label %ret0
+s2:
+  %u1 = call i32 @usleep(i32 10000)
+  %r2 = call i32 @rd_send_key(i32 %keycode, i32 1)
+  %u2 = call i32 @usleep(i32 10000)
+  %r3 = call i32 @rd_send_key(i32 %keycode, i32 0)
+  %u3 = call i32 @usleep(i32 10000)
+  %r4 = call i32 @rd_send_key(i32 29, i32 0) ; KEY_LEFTCTRL up
+  ret i32 %r2
+ret0:
+  ret i32 0
+}
+
+define dso_local i32 @plat_send_paste() minsize optsize {
+entry:
+  %rdy = load i32, ptr @g_rd_ready, align 4
+  %ok = icmp ne i32 %rdy, 0
+  br i1 %ok, label %do_paste, label %ret0
+do_paste:
+  %r = call i32 @rd_send_ctrl_key(i32 47) ; KEY_V = 47
+  ret i32 %r
+ret0:
+  ret i32 0
+}
+
 define dso_local void @plat_stop_portals() minsize optsize {
 entry:
   %conn = load ptr, ptr @g_portal_conn, align 8
   %hc = icmp ne ptr %conn, null
   br i1 %hc, label %unsub, label %done
 unsub:
+  store i32 0, ptr @g_rd_ready, align 4
+  call void @rd_close_session(ptr %conn, ptr @g_rd_sess)
+  call void @rd_close_session(ptr %conn, ptr @g_gs_sess)
   %t = load i32, ptr @g_theme_sub, align 4
   %ht = icmp ne i32 %t, 0
   br i1 %ht, label %u1, label %c2
@@ -981,10 +1491,26 @@ u2:
 c3:
   %r = load i32, ptr @g_gs_req_sub, align 4
   %hr = icmp ne i32 %r, 0
-  br i1 %hr, label %u3, label %unref
+  br i1 %hr, label %u3, label %c4
 u3:
   call void @g_dbus_connection_signal_unsubscribe(ptr %conn, i32 %r)
   store i32 0, ptr @g_gs_req_sub, align 4
+  br label %c4
+c4:
+  %rr = load i32, ptr @g_rd_req_sub, align 4
+  %hrr = icmp ne i32 %rr, 0
+  br i1 %hrr, label %u4, label %c5
+u4:
+  call void @g_dbus_connection_signal_unsubscribe(ptr %conn, i32 %rr)
+  store i32 0, ptr @g_rd_req_sub, align 4
+  br label %c5
+c5:
+  %rc = load i32, ptr @g_rd_cls_sub, align 4
+  %hrc = icmp ne i32 %rc, 0
+  br i1 %hrc, label %u5, label %unref
+u5:
+  call void @g_dbus_connection_signal_unsubscribe(ptr %conn, i32 %rc)
+  store i32 0, ptr @g_rd_cls_sub, align 4
   br label %unref
 unref:
   call void @g_object_unref(ptr %conn)
@@ -1165,18 +1691,18 @@ find:
   br i1 %more, label %chk_slot, label %done
 chk_slot:
   %i64 = sext i32 %i to i64
-  %op = getelementptr %struct.WlCapState, ptr %data, i64 0, i32 10, i64 %i64, i32 0
+  %op = getelementptr %struct.WlCapState, ptr %data, i64 0, i32 11, i64 %i64, i32 0
   %ov = load ptr, ptr %op, align 8
   %match = icmp eq ptr %ov, %offer
   br i1 %match, label %upd, label %next
 upd:
-  %rp = getelementptr %struct.WlCapState, ptr %data, i64 0, i32 10, i64 %i64, i32 1
+  %rp = getelementptr %struct.WlCapState, ptr %data, i64 0, i32 11, i64 %i64, i32 1
   %old_r = load i32, ptr %rp, align 4
   %better = icmp sgt i32 %rank, %old_r
   br i1 %better, label %store_m, label %done
 store_m:
   store i32 %rank, ptr %rp, align 4
-  %mp = getelementptr %struct.WlCapState, ptr %data, i64 0, i32 10, i64 %i64, i32 2
+  %mp = getelementptr %struct.WlCapState, ptr %data, i64 0, i32 11, i64 %i64, i32 2
   %cp = call i32 @lml_str_copy(ptr %mp, i32 64, ptr %mime)
   ret void
 next:
@@ -1194,8 +1720,8 @@ entry:
   br i1 %has_room, label %add, label %done
 add:
   %i64 = sext i32 %cnt to i64
-  %op = getelementptr %struct.WlCapState, ptr %data, i64 0, i32 10, i64 %i64, i32 0
-  %rp = getelementptr %struct.WlCapState, ptr %data, i64 0, i32 10, i64 %i64, i32 1
+  %op = getelementptr %struct.WlCapState, ptr %data, i64 0, i32 11, i64 %i64, i32 0
+  %rp = getelementptr %struct.WlCapState, ptr %data, i64 0, i32 11, i64 %i64, i32 1
   store ptr %offer, ptr %op, align 8
   store i32 0, ptr %rp, align 4
   %cnt1 = add i32 %cnt, 1
@@ -1210,6 +1736,13 @@ define internal void @wl_on_dev_sel(ptr %data, ptr %dev, ptr %offer) minsize opt
 entry:
   %sp = getelementptr %struct.WlCapState, ptr %data, i32 0, i32 9
   store ptr %offer, ptr %sp, align 8
+  %nz = icmp ne ptr %offer, null
+  br i1 %nz, label %mark, label %done
+mark:
+  %cp = getelementptr %struct.WlCapState, ptr %data, i32 0, i32 10
+  store i32 1, ptr %cp, align 4
+  br label %done
+done:
   ret void
 }
 
@@ -1225,13 +1758,21 @@ entry:
   ret void
 }
 
-define internal ptr @wl_receive_offer(ptr %dpy, ptr %st, ptr %offer, i32 %ver) minsize optsize {
+; Receives an offer's text payload as a heap-allocated NUL-terminated UTF-8 string.
+define internal ptr @wl_receive_offer_u8(ptr %dpy, ptr %st, ptr %offer, i32 %ver, ptr %out_len) minsize optsize {
 entry:
   %fds = alloca [2 x i32], align 4
   %pfd = alloca %struct.PollFd, align 4
   %chunk = alloca [4096 x i8], align 1
   %buf = alloca %struct.ByteBuf, align 8
-
+  %nul = alloca i8, align 1
+  store i8 0, ptr %nul, align 1
+  %has_ol = icmp ne ptr %out_len, null
+  br i1 %has_ol, label %zero_ol, label %chk_o
+zero_ol:
+  store i32 0, ptr %out_len, align 4
+  br label %chk_o
+chk_o:
   %has_o = icmp ne ptr %offer, null
   br i1 %has_o, label %find_init, label %ret_null
 find_init:
@@ -1244,7 +1785,7 @@ find:
   br i1 %more, label %fchk, label %ret_null
 fchk:
   %i64 = sext i32 %i to i64
-  %op = getelementptr %struct.WlCapState, ptr %st, i64 0, i32 10, i64 %i64, i32 0
+  %op = getelementptr %struct.WlCapState, ptr %st, i64 0, i32 11, i64 %i64, i32 0
   %ov = load ptr, ptr %op, align 8
   %eq = icmp eq ptr %ov, %offer
   br i1 %eq, label %found, label %fnext
@@ -1252,12 +1793,12 @@ fnext:
   %i1 = add i32 %i, 1
   br label %find
 found:
-  %rp = getelementptr %struct.WlCapState, ptr %st, i64 0, i32 10, i64 %i64, i32 1
+  %rp = getelementptr %struct.WlCapState, ptr %st, i64 0, i32 11, i64 %i64, i32 1
   %rk = load i32, ptr %rp, align 4
   %has_m = icmp sgt i32 %rk, 0
   br i1 %has_m, label %do_pipe, label %ret_null
 do_pipe:
-  %mime = getelementptr %struct.WlCapState, ptr %st, i64 0, i32 10, i64 %i64, i32 2
+  %mime = getelementptr %struct.WlCapState, ptr %st, i64 0, i32 11, i64 %i64, i32 2
   %pr = call i32 @pipe(ptr %fds)
   %pok = icmp eq i32 %pr, 0
   br i1 %pok, label %do_rcv, label %ret_null
@@ -1297,15 +1838,40 @@ do_push:
   br i1 %pb_ok, label %rd_loop, label %done_rd
 done_rd:
   %cr = call i32 @close(i32 %rfd)
-  %dp = getelementptr %struct.ByteBuf, ptr %buf, i32 0, i32 0
   %lp = getelementptr %struct.ByteBuf, ptr %buf, i32 0, i32 1
-  %data = load ptr, ptr %dp, align 8
   %len = load i32, ptr %lp, align 4
   %has = icmp sgt i32 %len, 0
-  br i1 %has, label %conv, label %free_null
-conv:
-  %w = call ptr @lml_utf8_to_utf16_alloc(ptr %data, i32 %len)
+  br i1 %has, label %add_nul, label %free_null
+add_nul:
+  %pn = call i32 @lml_buf_push_bytes(ptr %buf, ptr %nul, i32 1)
+  %pn_ok = icmp ne i32 %pn, 0
+  br i1 %pn_ok, label %ret_buf, label %free_null
+ret_buf:
+  br i1 %has_ol, label %st_ol, label %load_d
+st_ol:
+  store i32 %len, ptr %out_len, align 4
+  br label %load_d
+load_d:
+  %dp = getelementptr %struct.ByteBuf, ptr %buf, i32 0, i32 0
+  %data = load ptr, ptr %dp, align 8
+  ret ptr %data
+free_null:
   call void @lml_buf_free(ptr %buf)
+  br label %ret_null
+ret_null:
+  ret ptr null
+}
+
+define internal ptr @wl_receive_offer(ptr %dpy, ptr %st, ptr %offer, i32 %ver) minsize optsize {
+entry:
+  %len = alloca i32, align 4
+  %u8 = call ptr @wl_receive_offer_u8(ptr %dpy, ptr %st, ptr %offer, i32 %ver, ptr %len)
+  %hu = icmp ne ptr %u8, null
+  br i1 %hu, label %conv, label %ret_null
+conv:
+  %l = load i32, ptr %len, align 4
+  %w = call ptr @lml_utf8_to_utf16_alloc(ptr %u8, i32 %l)
+  call void @lml_free(ptr %u8)
   %hw = icmp ne ptr %w, null
   br i1 %hw, label %chk_blank, label %ret_null
 chk_blank:
@@ -1317,16 +1883,16 @@ free_w_null:
   ret ptr null
 ret_w:
   ret ptr %w
-free_null:
-  call void @lml_buf_free(ptr %buf)
-  br label %ret_null
 ret_null:
   ret ptr null
 }
 
-define internal ptr @read_wayland_data_control() minsize optsize {
+define internal ptr @read_wayland_data_control(ptr %out_handled) minsize optsize {
 entry:
   %st = alloca %struct.WlCapState, align 8
+  %pfd = alloca %struct.PollFd, align 4
+  %prev_len = alloca i32, align 4
+  store i32 0, ptr %out_handled, align 4
   %env = call ptr @getenv(ptr @s_wl_dpy_env)
   %he = icmp ne ptr %env, null
   br i1 %he, label %chk_e0, label %ret_null
@@ -1339,7 +1905,7 @@ conn:
   %hd = icmp ne ptr %dpy, null
   br i1 %hd, label %reg_step, label %ret_null
 reg_step:
-  %z = call ptr @memset(ptr %st, i32 0, i64 688)
+  %z = call ptr @memset(ptr %st, i32 0, i64 696)
   ; wl_display.get_registry (opcode 1, sig "n")
   %reg = call ptr (ptr, i32, ptr, i32, i32, ...) @wl_proxy_marshal_flags(ptr %dpy, i32 1, ptr @wl_registry_interface, i32 1, i32 0, ptr null)
   %hr = icmp ne ptr %reg, null
@@ -1392,20 +1958,88 @@ dev_listen:
   %dl = call i32 @wl_proxy_add_listener(ptr %dev, ptr @g_wl_dev_listener, ptr %st)
   %rt2 = call i32 @wl_display_roundtrip(ptr %dpy)
 
-  ; Prefer primary selection first (highlighted text), then regular clipboard
+  ; 1. Prefer Primary Selection if available (instant, works in terminals too)
   %pp = getelementptr %struct.WlCapState, ptr %st, i32 0, i32 8
   %po = load ptr, ptr %pp, align 8
   %w_prim = call ptr @wl_receive_offer(ptr %dpy, ptr %st, ptr %po, i32 %m_ver)
   %got_p = icmp ne ptr %w_prim, null
-  br i1 %got_p, label %cleanup_offers, label %try_sel
+  br i1 %got_p, label %cleanup_offers, label %chk_rd
+
+chk_rd:
+  ; 2. If RemoteDesktop portal is active, inject Ctrl+C and wait for a fresh selection event
+  %rd_rdy = load i32, ptr @g_rd_ready, align 4
+  %use_rd = icmp ne i32 %rd_rdy, 0
+  br i1 %use_rd, label %rd_capture, label %try_sel
+
+rd_capture:
+  store i32 1, ptr %out_handled, align 4
+  ; Snapshot current clipboard text so we can restore it after capturing selection
+  %sp_old = getelementptr %struct.WlCapState, ptr %st, i32 0, i32 9
+  %so_old = load ptr, ptr %sp_old, align 8
+  %prev_u8 = call ptr @wl_receive_offer_u8(ptr %dpy, ptr %st, ptr %so_old, i32 %m_ver, ptr %prev_len)
+
+  ; Reset selection-changed flag and send synthetic Ctrl+C via RemoteDesktop portal
+  %chg_p = getelementptr %struct.WlCapState, ptr %st, i32 0, i32 10
+  store i32 0, ptr %chg_p, align 4
+  call void @rd_release_shortcut_mods()
+  %u0 = call i32 @usleep(i32 25000)
+  %cc_ok = call i32 @rd_send_ctrl_key(i32 46) ; KEY_C = 46
+  %wl_fd = call i32 @wl_display_get_fd(ptr %dpy)
+  br label %wait_sel
+
+wait_sel:
+  ; Poll Wayland fd in 25ms steps up to 400ms for a new data_control selection event
+  %iter = phi i32 [ 0, %rd_capture ], [ %iter1, %wait_next ]
+  %dp0 = call i32 @wl_display_dispatch_pending(ptr %dpy)
+  %chg_v = load i32, ptr %chg_p, align 4
+  %got_new = icmp ne i32 %chg_v, 0
+  br i1 %got_new, label %got_rd_sel, label %wait_poll
+wait_poll:
+  %done_w = icmp sge i32 %iter, 16
+  br i1 %done_w, label %rd_timeout, label %do_poll
+do_poll:
+  %fl_w = call i32 @wl_display_flush(ptr %dpy)
+  %pf_fd = getelementptr %struct.PollFd, ptr %pfd, i32 0, i32 0
+  %pf_ev = getelementptr %struct.PollFd, ptr %pfd, i32 0, i32 1
+  %pf_re = getelementptr %struct.PollFd, ptr %pfd, i32 0, i32 2
+  store i32 %wl_fd, ptr %pf_fd, align 4
+  store i16 1, ptr %pf_ev, align 2 ; POLLIN
+  store i16 0, ptr %pf_re, align 2
+  %pv = call i32 @poll(ptr %pfd, i64 1, i32 25)
+  %has_ev = icmp sgt i32 %pv, 0
+  br i1 %has_ev, label %disp_ev, label %wait_next
+disp_ev:
+  %dr = call i32 @wl_display_dispatch(ptr %dpy)
+  br label %wait_next
+wait_next:
+  %iter1 = add i32 %iter, 1
+  br label %wait_sel
+
+got_rd_sel:
+  %rt3 = call i32 @wl_display_roundtrip(ptr %dpy)
+  %so_new = load ptr, ptr %sp_old, align 8
+  %w_rd = call ptr @wl_receive_offer(ptr %dpy, ptr %st, ptr %so_new, i32 %m_ver)
+  ; Restore previous clipboard text if we had one
+  %had_prev = icmp ne ptr %prev_u8, null
+  br i1 %had_prev, label %restore_prev, label %cleanup_offers
+restore_prev:
+  call void @write_klipper_u8(ptr %prev_u8)
+  call void @lml_free(ptr %prev_u8)
+  br label %cleanup_offers
+
+rd_timeout:
+  call void @lml_free(ptr %prev_u8)
+  br label %cleanup_offers
+
 try_sel:
+  ; 3. Fallback when RemoteDesktop is unavailable: read existing clipboard selection
   %sp = getelementptr %struct.WlCapState, ptr %st, i32 0, i32 9
   %so = load ptr, ptr %sp, align 8
   %w_sel = call ptr @wl_receive_offer(ptr %dpy, ptr %st, ptr %so, i32 %m_ver)
   br label %cleanup_offers
 
 cleanup_offers:
-  %res = phi ptr [ %w_prim, %dev_listen ], [ %w_sel, %try_sel ]
+  %res = phi ptr [ %w_prim, %dev_listen ], [ %w_rd, %got_rd_sel ], [ %w_rd, %restore_prev ], [ null, %rd_timeout ], [ %w_sel, %try_sel ]
   %cnt_p = getelementptr %struct.WlCapState, ptr %st, i32 0, i32 7
   %cnt = load i32, ptr %cnt_p, align 4
   br label %des_loop
@@ -1415,7 +2049,7 @@ des_loop:
   br i1 %dmore, label %des_one, label %des_dev
 des_one:
   %di64 = sext i32 %di to i64
-  %dop = getelementptr %struct.WlCapState, ptr %st, i64 0, i32 10, i64 %di64, i32 0
+  %dop = getelementptr %struct.WlCapState, ptr %st, i64 0, i32 11, i64 %di64, i32 0
   %dov = load ptr, ptr %dop, align 8
   %hdov = icmp ne ptr %dov, null
   br i1 %hdov, label %do_des_o, label %des_next
@@ -1571,11 +2205,19 @@ ret_null:
 ;   4. GTK/GDK Clipboard (X11 / GNOME)
 define dso_local ptr @plat_capture_selection() minsize optsize {
 entry:
-  %w1 = call ptr @read_wayland_data_control()
+  %handled = alloca i32, align 4
+  %w1 = call ptr @read_wayland_data_control(ptr %handled)
   %h1 = icmp ne ptr %w1, null
-  br i1 %h1, label %ret1, label %try2
+  br i1 %h1, label %ret1, label %chk_h
 ret1:
   ret ptr %w1
+chk_h:
+  ; If RemoteDesktop handled Ctrl+C capture and no new selection arrived, do not fall back to stale clipboard
+  %hd = load i32, ptr %handled, align 4
+  %was_h = icmp ne i32 %hd, 0
+  br i1 %was_h, label %ret_null, label %try2
+ret_null:
+  ret ptr null
 try2:
   %w2 = call ptr @read_gtk_clip_to_utf16(i64 1) ; GDK_SELECTION_PRIMARY = 0x1
   %h2 = icmp ne ptr %w2, null

@@ -17,7 +17,7 @@ The interface is in English or Korean. It follows the OS display language (`LC_A
 | Ctrl+F9 (Windows) / Ctrl+Shift+F9 (Linux) | Translate the selected text |
 | Space | Choose the target language |
 | Ctrl+C | Copy the translation and close |
-| Enter, Ctrl+R | Replace the selection with the translation (copies to clipboard with a toast on Wayland) |
+| Enter, Ctrl+R | Replace the selection with the translation (auto-pastes via RemoteDesktop portal on Wayland, or copies with toast) |
 | Esc | Close |
 
 ### Windows
@@ -31,7 +31,7 @@ The API key is stored in Windows Credential Manager, other settings in `%APPDATA
   - `deepl-popup --quit`: Exit the background instance
   - `deepl-popup --version` / `-v`, `--help` / `-h`
   - You can also bind `deepl-popup --translate` to any desktop shortcut if your compositor does not support `xdg-desktop-portal` `GlobalShortcuts`.
-- **Selection Capture**: Reads Wayland Primary Selection first (with Clipboard fallback) natively via `ext_data_control_v1` / `zwlr_data_control_v1` (`libwayland-client`), with GTK and KDE Klipper D-Bus fallbacks — no `wl-clipboard` required.
+- **Selection Capture & Replace**: Reads Wayland Primary Selection first natively via `ext_data_control_v1` / `zwlr_data_control_v1` (`libwayland-client`) — no `wl-clipboard` required. When Primary Selection is empty or disabled (e.g. KDE `EnablePrimarySelection=false`), uses the `xdg-desktop-portal` `RemoteDesktop` v2 keyboard portal (`persist_mode=2`, token saved in `$XDG_CONFIG_HOME/deepl-popup/rd_token`) to inject `Ctrl+C` (restoring the previous clipboard) and `Ctrl+V` for Replace, with GTK/Klipper fallbacks if permission is declined.
 - **API Key & Settings**: Checks `DEEPL_AUTH_KEY` first, then Secret Service (`org.freedesktop.secrets`, e.g. KWallet / GNOME Keyring), falling back to `$XDG_CONFIG_HOME/deepl-popup/api_key` (`0600`). Settings live in `$XDG_CONFIG_HOME/deepl-popup/settings.json` and autostart uses `$XDG_CONFIG_HOME/autostart/deepl-popup.desktop`.
 
 ## Build
