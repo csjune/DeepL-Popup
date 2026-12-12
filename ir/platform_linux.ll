@@ -816,6 +816,13 @@ entry:
 
 define internal void @on_gs_activated(ptr %conn, ptr %sender, ptr %path, ptr %iface, ptr %sig, ptr %params, ptr %ud) minsize optsize {
 entry:
+  %c1 = call ptr @g_variant_get_child_value(ptr %params, i64 1)
+  %sid = call ptr @g_variant_get_string(ptr %c1, ptr null)
+  %eq = call i32 @lml_str_eq(ptr %sid, ptr @s_v_sid)
+  call void @g_variant_unref(ptr %c1)
+  %match = icmp ne i32 %eq, 0
+  br i1 %match, label %chk_cb, label %done
+chk_cb:
   %cb = load ptr, ptr @g_gs_cb, align 8
   %ok = icmp ne ptr %cb, null
   br i1 %ok, label %fire, label %done
@@ -871,9 +878,6 @@ entry:
 
 define internal void @on_gs_request_resp(ptr %conn, ptr %sender, ptr %path, ptr %iface, ptr %sig, ptr %params, ptr %ud) minsize optsize {
 entry:
-  %b_opts = alloca [128 x i8], align 8
-  %args = alloca [2 x ptr], align 8
-
   %c0 = call ptr @g_variant_get_child_value(ptr %params, i64 0)
   %code = call i32 @g_variant_get_uint32(ptr %c0)
   call void @g_variant_unref(ptr %c0)
@@ -883,7 +887,7 @@ entry:
 chk_which:
   %is_cs = call i32 @lml_str_eq(ptr %path, ptr @g_gs_cs_req)
   %cs_b = icmp ne i32 %is_cs, 0
-  br i1 %cs_b, label %handle_cs, label %chk_ls
+  br i1 %cs_b, label %handle_cs, label %done
 
 handle_cs:
   store i8 0, ptr @g_gs_cs_req, align 1
@@ -896,65 +900,9 @@ save_sess:
   %sh_s = call ptr @g_variant_get_string(ptr %sh_v, ptr null)
   %cp = call i32 @lml_str_copy(ptr @g_gs_sess, i32 256, ptr %sh_s)
   call void @g_variant_unref(ptr %sh_v)
-  ; First call ListShortcuts to avoid re-prompting if already bound
-  call void @g_variant_builder_init(ptr %b_opts, ptr @vt_asv)
-  call void @gs_dict_str(ptr %b_opts, ptr @s_k_htok, ptr @s_v_tok_ls)
-  %v_opts = call ptr @g_variant_builder_end(ptr %b_opts)
-  %v_sess = call ptr @g_variant_new_object_path(ptr @g_gs_sess)
-  %a0 = getelementptr [2 x ptr], ptr %args, i64 0, i64 0
-  %a1 = getelementptr [2 x ptr], ptr %args, i64 0, i64 1
-  store ptr %v_sess, ptr %a0, align 8
-  store ptr %v_opts, ptr %a1, align 8
-  %tup = call ptr @g_variant_new_tuple(ptr %args, i64 2)
-  %rep = call ptr @g_dbus_connection_call_sync(ptr %conn, ptr @s_portal_bus, ptr @s_portal_path, ptr @s_portal_gs, ptr @s_m_lshort, ptr %tup, ptr null, i32 0, i32 3000, ptr null, ptr null)
-  %rok = icmp ne ptr %rep, null
-  br i1 %rok, label %save_ls_req, label %done
-save_ls_req:
-  %r0 = call ptr @g_variant_get_child_value(ptr %rep, i64 0)
-  %rs = call ptr @g_variant_get_string(ptr %r0, ptr null)
-  %cpl = call i32 @lml_str_copy(ptr @g_gs_ls_req, i32 256, ptr %rs)
-  call void @g_variant_unref(ptr %r0)
-  call void @g_variant_unref(ptr %rep)
-  br label %done
-
-chk_ls:
-  %is_ls = call i32 @lml_str_eq(ptr %path, ptr @g_gs_ls_req)
-  %ls_b = icmp ne i32 %is_ls, 0
-  br i1 %ls_b, label %handle_ls, label %done
-
-handle_ls:
-  store i8 0, ptr @g_gs_ls_req, align 1
-  %res_ls = call ptr @g_variant_get_child_value(ptr %params, i64 1)
-  %arr_v = call ptr @g_variant_lookup_value(ptr %res_ls, ptr @s_k_shorts, ptr null)
-  call void @g_variant_unref(ptr %res_ls)
-  %has_a = icmp ne ptr %arr_v, null
-  br i1 %has_a, label %chk_cnt, label %need_bind
-chk_cnt:
-  %cnt = call i64 @g_variant_n_children(ptr %arr_v)
-  br label %ls_loop
-ls_loop:
-  %li = phi i64 [ 0, %chk_cnt ], [ %li1, %ls_next ]
-  %more = icmp ult i64 %li, %cnt
-  br i1 %more, label %ls_chk, label %ls_not_found
-ls_chk:
-  %item = call ptr @g_variant_get_child_value(ptr %arr_v, i64 %li)
-  %id_v = call ptr @g_variant_get_child_value(ptr %item, i64 0)
-  %id_s = call ptr @g_variant_get_string(ptr %id_v, ptr null)
-  %eq_id = call i32 @lml_str_eq(ptr %id_s, ptr @s_v_sid)
-  call void @g_variant_unref(ptr %id_v)
-  call void @g_variant_unref(ptr %item)
-  %found_id = icmp ne i32 %eq_id, 0
-  br i1 %found_id, label %ls_found, label %ls_next
-ls_next:
-  %li1 = add i64 %li, 1
-  br label %ls_loop
-ls_found:
-  call void @g_variant_unref(ptr %arr_v)
-  br label %done
-ls_not_found:
-  call void @g_variant_unref(ptr %arr_v)
-  br label %need_bind
-need_bind:
+  ; Always bind shortcuts for the new session (xdg-desktop-portal-kde requires
+  ; BindShortcuts per session to activate KGlobalAccel actions; already-approved
+  ; shortcuts bind silently without prompting).
   call void @gs_call_bind(ptr %conn)
   br label %done
 
