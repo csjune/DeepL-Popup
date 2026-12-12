@@ -4,7 +4,7 @@
 ;   - Single-instance Unix socket IPC server & CLI client (--translate/--settings/--quit)
 ;   - XDG Autostart .desktop management
 ;   - xdg-desktop-portal Settings (dark/light theme detection + live watch)
-;   - xdg-desktop-portal GlobalShortcuts (Ctrl+Shift+F9 registration + Activated signal)
+;   - xdg-desktop-portal GlobalShortcuts (Ctrl+F8 registration + Activated/Deactivated)
 ;   - xdg-desktop-portal RemoteDesktop v2 (Ctrl+C selection capture & Ctrl+V replace)
 ;   - Wayland/X11 selection capture (Primary Selection -> RemoteDesktop Ctrl+C -> Clipboard) & copy
 ;   - GDK cursor & monitor work area anchor capture
@@ -80,6 +80,7 @@ declare void @g_free(ptr)
 declare ptr @g_io_channel_unix_new(i32)
 declare void @g_io_channel_unref(ptr)
 declare i32 @g_io_add_watch(ptr, i32, ptr, ptr)
+declare i32 @g_timeout_add(i32, ptr, ptr)
 declare i32 @g_source_remove(i32)
 declare ptr @g_dbus_connection_call_sync(ptr, ptr, ptr, ptr, ptr, ptr, ptr, i32, i32, ptr, ptr)
 declare void @g_dbus_connection_call(ptr, ptr, ptr, ptr, ptr, ptr, ptr, i32, i32, ptr, ptr, ptr)
@@ -257,6 +258,7 @@ declare void @gtk_clipboard_store(ptr)
 @s_m_bshort = private unnamed_addr constant [14 x i8] c"BindShortcuts\00", align 1
 @s_sig_resp = private unnamed_addr constant [9 x i8] c"Response\00", align 1
 @s_sig_act = private unnamed_addr constant [10 x i8] c"Activated\00", align 1
+@s_sig_deact = private unnamed_addr constant [12 x i8] c"Deactivated\00", align 1
 @s_k_htok = private unnamed_addr constant [13 x i8] c"handle_token\00", align 1
 @s_k_stok = private unnamed_addr constant [21 x i8] c"session_handle_token\00", align 1
 @s_k_shnd = private unnamed_addr constant [15 x i8] c"session_handle\00", align 1
@@ -267,9 +269,9 @@ declare void @gtk_clipboard_store(ptr)
 @s_v_tok_ss = private unnamed_addr constant [11 x i8] c"deepl_ss_1\00", align 1
 @s_v_tok_ls = private unnamed_addr constant [11 x i8] c"deepl_ls_1\00", align 1
 @s_v_tok_bs = private unnamed_addr constant [11 x i8] c"deepl_bs_1\00", align 1
-@s_v_sid = private unnamed_addr constant [16 x i8] c"translate_popup\00", align 1
+@s_v_sid = private unnamed_addr constant [15 x i8] c"translate_text\00", align 1
 @s_v_sdesc = private unnamed_addr constant [24 x i8] c"Translate selected text\00", align 1
-@s_v_strig = private unnamed_addr constant [14 x i8] c"CTRL+SHIFT+F9\00", align 1
+@s_v_strig = private unnamed_addr constant [8 x i8] c"CTRL+F8\00", align 1
 @s_v_empty = private unnamed_addr constant [1 x i8] c"\00", align 1
 @vt_v = private unnamed_addr constant [2 x i8] c"v\00", align 1
 @vt_u = private unnamed_addr constant [2 x i8] c"u\00", align 1
@@ -310,7 +312,9 @@ declare void @gtk_clipboard_store(ptr)
 @g_theme_sub = internal global i32 0, align 4
 @g_theme_cb = internal global ptr null, align 8
 @g_gs_act_sub = internal global i32 0, align 4
+@g_gs_deact_sub = internal global i32 0, align 4
 @g_gs_req_sub = internal global i32 0, align 4
+@g_gs_fire_tm = internal global i32 0, align 4
 @g_gs_cb = internal global ptr null, align 8
 @g_gs_cs_req = internal global [256 x i8] zeroinitializer, align 1
 @g_gs_ls_req = internal global [256 x i8] zeroinitializer, align 1
@@ -801,7 +805,7 @@ done:
 }
 
 ; ============================================================================
-; xdg-desktop-portal GlobalShortcuts (Ctrl+Shift+F9 on Wayland/KDE)
+; xdg-desktop-portal GlobalShortcuts (Ctrl+F8 on Wayland/KDE)
 ; ============================================================================
 
 define internal void @gs_dict_str(ptr %builder, ptr %k, ptr %v) minsize optsize {
@@ -814,6 +818,32 @@ entry:
   ret void
 }
 
+define internal i32 @on_gs_fire_timer(ptr %ud) minsize optsize {
+entry:
+  store i32 0, ptr @g_gs_fire_tm, align 4
+  %cb = load ptr, ptr @g_gs_cb, align 8
+  %ok = icmp ne ptr %cb, null
+  br i1 %ok, label %fire, label %done
+fire:
+  call void %cb()
+  br label %done
+done:
+  ret i32 0
+}
+
+define internal void @gs_cancel_fire_timer() minsize optsize {
+entry:
+  %t = load i32, ptr @g_gs_fire_tm, align 4
+  %has = icmp ne i32 %t, 0
+  br i1 %has, label %rm, label %done
+rm:
+  store i32 0, ptr @g_gs_fire_tm, align 4
+  %r = call i32 @g_source_remove(i32 %t)
+  br label %done
+done:
+  ret void
+}
+
 define internal void @on_gs_activated(ptr %conn, ptr %sender, ptr %path, ptr %iface, ptr %sig, ptr %params, ptr %ud) minsize optsize {
 entry:
   %c1 = call ptr @g_variant_get_child_value(ptr %params, i64 1)
@@ -821,13 +851,34 @@ entry:
   %eq = call i32 @lml_str_eq(ptr %sid, ptr @s_v_sid)
   call void @g_variant_unref(ptr %c1)
   %match = icmp ne i32 %eq, 0
-  br i1 %match, label %chk_cb, label %done
-chk_cb:
-  %cb = load ptr, ptr @g_gs_cb, align 8
-  %ok = icmp ne ptr %cb, null
-  br i1 %ok, label %fire, label %done
-fire:
-  call void %cb()
+  br i1 %match, label %sched, label %done
+sched:
+  ; Arm a 300ms fallback timer; Deactivated (key release) accelerates it to 30ms
+  ; so physical hotkey keys are released before synthetic Ctrl+C is injected.
+  call void @gs_cancel_fire_timer()
+  %tid = call i32 @g_timeout_add(i32 300, ptr @on_gs_fire_timer, ptr null)
+  store i32 %tid, ptr @g_gs_fire_tm, align 4
+  br label %done
+done:
+  ret void
+}
+
+define internal void @on_gs_deactivated(ptr %conn, ptr %sender, ptr %path, ptr %iface, ptr %sig, ptr %params, ptr %ud) minsize optsize {
+entry:
+  %c1 = call ptr @g_variant_get_child_value(ptr %params, i64 1)
+  %sid = call ptr @g_variant_get_string(ptr %c1, ptr null)
+  %eq = call i32 @lml_str_eq(ptr %sid, ptr @s_v_sid)
+  call void @g_variant_unref(ptr %c1)
+  %match = icmp ne i32 %eq, 0
+  br i1 %match, label %chk_pend, label %done
+chk_pend:
+  %t = load i32, ptr @g_gs_fire_tm, align 4
+  %pend = icmp ne i32 %t, 0
+  br i1 %pend, label %accel, label %done
+accel:
+  call void @gs_cancel_fire_timer()
+  %tid = call i32 @g_timeout_add(i32 30, ptr @on_gs_fire_timer, ptr null)
+  store i32 %tid, ptr @g_gs_fire_tm, align 4
   br label %done
 done:
   ret void
@@ -841,7 +892,7 @@ entry:
   %s_tup = alloca [2 x ptr], align 8
   %args = alloca [4 x ptr], align 8
 
-  ; Shortcut entry: ("translate_popup", {"description": <...>, "preferred_trigger": <"CTRL+SHIFT+F9">})
+  ; Shortcut entry: ("translate_text", {"description": <...>, "preferred_trigger": <"CTRL+F8">})
   call void @g_variant_builder_init(ptr %b_sopts, ptr @vt_asv)
   call void @gs_dict_str(ptr %b_sopts, ptr @s_k_desc, ptr @s_v_sdesc)
   call void @gs_dict_str(ptr %b_sopts, ptr @s_k_ptrig, ptr @s_v_strig)
@@ -921,6 +972,8 @@ entry:
 sub:
   %s1 = call i32 @g_dbus_connection_signal_subscribe(ptr %conn, ptr @s_portal_bus, ptr @s_portal_gs, ptr @s_sig_act, ptr @s_portal_path, ptr null, i32 0, ptr @on_gs_activated, ptr null, ptr null)
   store i32 %s1, ptr @g_gs_act_sub, align 4
+  %s1b = call i32 @g_dbus_connection_signal_subscribe(ptr %conn, ptr @s_portal_bus, ptr @s_portal_gs, ptr @s_sig_deact, ptr @s_portal_path, ptr null, i32 0, ptr @on_gs_deactivated, ptr null, ptr null)
+  store i32 %s1b, ptr @g_gs_deact_sub, align 4
   %s2 = call i32 @g_dbus_connection_signal_subscribe(ptr %conn, ptr @s_portal_bus, ptr @s_portal_req, ptr @s_sig_resp, ptr null, ptr null, i32 0, ptr @on_gs_request_resp, ptr null, ptr null)
   store i32 %s2, ptr @g_gs_req_sub, align 4
 
@@ -1370,7 +1423,8 @@ ret0:
 
 define internal void @rd_release_shortcut_mods() minsize optsize {
 entry:
-  ; Release F9, Shift, Alt, Meta, Ctrl so hotkey chord never leaks into Ctrl+C
+  ; Release F8, F9, Shift, Alt, Meta, Ctrl so hotkey chord never leaks into Ctrl+C
+  %k0 = call i32 @rd_send_key(i32 66, i32 0)  ; KEY_F8
   %k1 = call i32 @rd_send_key(i32 67, i32 0)  ; KEY_F9
   %k2 = call i32 @rd_send_key(i32 42, i32 0)  ; KEY_LEFTSHIFT
   %k3 = call i32 @rd_send_key(i32 54, i32 0)  ; KEY_RIGHTSHIFT
@@ -1418,6 +1472,7 @@ entry:
   %hc = icmp ne ptr %conn, null
   br i1 %hc, label %unsub, label %done
 unsub:
+  call void @gs_cancel_fire_timer()
   store i32 0, ptr @g_rd_ready, align 4
   call void @rd_close_session(ptr %conn, ptr @g_rd_sess)
   call void @rd_close_session(ptr %conn, ptr @g_gs_sess)
@@ -1431,10 +1486,18 @@ u1:
 c2:
   %a = load i32, ptr @g_gs_act_sub, align 4
   %ha = icmp ne i32 %a, 0
-  br i1 %ha, label %u2, label %c3
+  br i1 %ha, label %u2, label %c2b
 u2:
   call void @g_dbus_connection_signal_unsubscribe(ptr %conn, i32 %a)
   store i32 0, ptr @g_gs_act_sub, align 4
+  br label %c2b
+c2b:
+  %da = load i32, ptr @g_gs_deact_sub, align 4
+  %hda = icmp ne i32 %da, 0
+  br i1 %hda, label %u2b, label %c3
+u2b:
+  call void @g_dbus_connection_signal_unsubscribe(ptr %conn, i32 %da)
+  store i32 0, ptr @g_gs_deact_sub, align 4
   br label %c3
 c3:
   %r = load i32, ptr @g_gs_req_sub, align 4

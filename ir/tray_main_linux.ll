@@ -132,7 +132,7 @@ declare i64 @write(i32, ptr, i64)
 
 @s_app_id = private unnamed_addr constant [12 x i8] c"deepl-popup\00", align 1
 @s_app_title = private unnamed_addr constant [12 x i8] c"DeepL Popup\00", align 1
-@s_tray_tip_u8 = private unnamed_addr constant [34 x i8] c"DeepL Popup v0.3 \C2\B7 Ctrl+Shift+F9\00", align 1
+@s_tray_tip_u8 = private unnamed_addr constant [28 x i8] c"DeepL Popup v0.3 \C2\B7 Ctrl+F8\00", align 1
 
 @s_flag_help = private unnamed_addr constant [7 x i8] c"--help\00", align 1
 @s_flag_h = private unnamed_addr constant [3 x i8] c"-h\00", align 1

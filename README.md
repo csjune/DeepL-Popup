@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/csjune/DeepL-Popup/actions/workflows/ci.yml/badge.svg)](https://github.com/csjune/DeepL-Popup/actions/workflows/ci.yml)
 
-A Windows & Linux tray app that translates selected text in a popup. Select text in any app, press **Ctrl+F9** (Windows) or **Ctrl+Shift+F9** (Linux), and the translation appears at the cursor. It is modeled on the DeepL desktop app's quick translate popup and uses the [DeepL API](https://www.deepl.com/pro-api).
+A Windows & Linux tray app that translates selected text in a popup. Select text in any app, press **Ctrl+F9** (Windows) or **Ctrl+F8** (Linux), and the translation appears at the cursor. It is modeled on the DeepL desktop app's quick translate popup and uses the [DeepL API](https://www.deepl.com/pro-api).
 
 > Unofficial project, not affiliated with or endorsed by DeepL SE. "DeepL" is a trademark of DeepL SE.
 
@@ -14,7 +14,7 @@ The interface is in English or Korean. It follows the OS display language (`LC_A
 
 | Key | Action |
 |---|---|
-| Ctrl+F9 (Windows) / Ctrl+Shift+F9 (Linux) | Translate the selected text |
+| Ctrl+F9 (Windows) / Ctrl+F8 (Linux) | Translate the selected text |
 | Space | Choose the target language |
 | Ctrl+C | Copy the translation and close |
 | Enter, Ctrl+R | Replace the selection with the translation (auto-pastes via RemoteDesktop portal on Wayland, or copies with toast) |
@@ -24,7 +24,7 @@ The interface is in English or Korean. It follows the OS display language (`LC_A
 The API key is stored in Windows Credential Manager, other settings in `%APPDATA%\DeepL Popup\settings.json`. Selected text is sent to the DeepL API.
 
 ### Linux (KDE Plasma 6 / Wayland & X11)
-- **Tray & Shortcut**: Registers a `StatusNotifierItem` (`org.kde.StatusNotifierItem` + `com.canonical.dbusmenu`) tray icon and a global **Ctrl+Shift+F9** shortcut via `xdg-desktop-portal` (`GlobalShortcuts`; avoids KDE KWin's default `Ctrl+F9` Expose binding and Linux VT switch keys).
+- **Tray & Shortcut**: Registers a `StatusNotifierItem` (`org.kde.StatusNotifierItem` + `com.canonical.dbusmenu`) tray icon and a global **Ctrl+F8** shortcut via `xdg-desktop-portal` (`GlobalShortcuts`; avoids KDE KWin's default `Ctrl+F9` Expose binding, Linux VT switch keys, and Shift-chord conflicts).
 - **CLI & IPC**: Running `deepl-popup` again signals the running instance over `$XDG_RUNTIME_DIR/deepl-popup.sock`:
   - `deepl-popup --translate` / `-t`: Capture current selection and translate
   - `deepl-popup --settings`: Open the Settings window
