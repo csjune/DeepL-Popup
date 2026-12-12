@@ -4,7 +4,7 @@
 ;   - Single-instance Unix socket IPC server & CLI client (--translate/--settings/--quit)
 ;   - XDG Autostart .desktop management
 ;   - xdg-desktop-portal Settings (dark/light theme detection + live watch)
-;   - xdg-desktop-portal GlobalShortcuts (Ctrl+F9 registration + Activated signal)
+;   - xdg-desktop-portal GlobalShortcuts (Ctrl+Alt+F9 registration + Activated signal)
 ;   - Wayland/X11 selection capture (Primary Selection -> Clipboard) & clipboard copy
 ;   - GDK cursor & monitor work area anchor capture
 
@@ -260,9 +260,9 @@ declare void @gtk_clipboard_store(ptr)
 @s_v_tok_ss = private unnamed_addr constant [11 x i8] c"deepl_ss_1\00", align 1
 @s_v_tok_ls = private unnamed_addr constant [11 x i8] c"deepl_ls_1\00", align 1
 @s_v_tok_bs = private unnamed_addr constant [11 x i8] c"deepl_bs_1\00", align 1
-@s_v_sid = private unnamed_addr constant [10 x i8] c"translate\00", align 1
+@s_v_sid = private unnamed_addr constant [20 x i8] c"translate_selection\00", align 1
 @s_v_sdesc = private unnamed_addr constant [24 x i8] c"Translate selected text\00", align 1
-@s_v_strig = private unnamed_addr constant [8 x i8] c"CTRL+F9\00", align 1
+@s_v_strig = private unnamed_addr constant [12 x i8] c"CTRL+ALT+F9\00", align 1
 @s_v_empty = private unnamed_addr constant [1 x i8] c"\00", align 1
 @vt_v = private unnamed_addr constant [2 x i8] c"v\00", align 1
 @vt_u = private unnamed_addr constant [2 x i8] c"u\00", align 1
@@ -760,7 +760,7 @@ done:
 }
 
 ; ============================================================================
-; xdg-desktop-portal GlobalShortcuts (Ctrl+F9 on Wayland/KDE)
+; xdg-desktop-portal GlobalShortcuts (Ctrl+Alt+F9 on Wayland/KDE)
 ; ============================================================================
 
 define internal void @gs_dict_str(ptr %builder, ptr %k, ptr %v) minsize optsize {
@@ -793,7 +793,7 @@ entry:
   %s_tup = alloca [2 x ptr], align 8
   %args = alloca [4 x ptr], align 8
 
-  ; Shortcut entry: ("translate", {"description": <...>, "preferred_trigger": <"CTRL+F9">})
+  ; Shortcut entry: ("translate_selection", {"description": <...>, "preferred_trigger": <"CTRL+ALT+F9">})
   call void @g_variant_builder_init(ptr %b_sopts, ptr @vt_asv)
   call void @gs_dict_str(ptr %b_sopts, ptr @s_k_desc, ptr @s_v_sdesc)
   call void @gs_dict_str(ptr %b_sopts, ptr @s_k_ptrig, ptr @s_v_strig)
@@ -890,9 +890,29 @@ handle_ls:
   br i1 %has_a, label %chk_cnt, label %need_bind
 chk_cnt:
   %cnt = call i64 @g_variant_n_children(ptr %arr_v)
+  br label %ls_loop
+ls_loop:
+  %li = phi i64 [ 0, %chk_cnt ], [ %li1, %ls_next ]
+  %more = icmp ult i64 %li, %cnt
+  br i1 %more, label %ls_chk, label %ls_not_found
+ls_chk:
+  %item = call ptr @g_variant_get_child_value(ptr %arr_v, i64 %li)
+  %id_v = call ptr @g_variant_get_child_value(ptr %item, i64 0)
+  %id_s = call ptr @g_variant_get_string(ptr %id_v, ptr null)
+  %eq_id = call i32 @lml_str_eq(ptr %id_s, ptr @s_v_sid)
+  call void @g_variant_unref(ptr %id_v)
+  call void @g_variant_unref(ptr %item)
+  %found_id = icmp ne i32 %eq_id, 0
+  br i1 %found_id, label %ls_found, label %ls_next
+ls_next:
+  %li1 = add i64 %li, 1
+  br label %ls_loop
+ls_found:
   call void @g_variant_unref(ptr %arr_v)
-  %empty_s = icmp eq i64 %cnt, 0
-  br i1 %empty_s, label %need_bind, label %done
+  br label %done
+ls_not_found:
+  call void @g_variant_unref(ptr %arr_v)
+  br label %need_bind
 need_bind:
   call void @gs_call_bind(ptr %conn)
   br label %done

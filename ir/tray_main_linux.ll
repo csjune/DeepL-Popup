@@ -112,6 +112,8 @@ declare void @settings_win_hide()
 declare void @settings_win_detach_fonts()
 
 ; GTK / GLib / POSIX imports
+declare void @g_set_prgname(ptr)
+declare void @g_set_application_name(ptr)
 declare i32 @gtk_init_check(ptr, ptr)
 declare void @gtk_main()
 declare void @gtk_main_quit()
@@ -127,7 +129,7 @@ declare i64 @write(i32, ptr, i64)
 
 @s_app_id = private unnamed_addr constant [12 x i8] c"deepl-popup\00", align 1
 @s_app_title = private unnamed_addr constant [12 x i8] c"DeepL Popup\00", align 1
-@s_tray_tip_u8 = private unnamed_addr constant [28 x i8] c"DeepL Popup v0.3 \C2\B7 Ctrl+F9\00", align 1
+@s_tray_tip_u8 = private unnamed_addr constant [32 x i8] c"DeepL Popup v0.3 \C2\B7 Ctrl+Alt+F9\00", align 1
 
 @s_flag_help = private unnamed_addr constant [7 x i8] c"--help\00", align 1
 @s_flag_h = private unnamed_addr constant [3 x i8] c"-h\00", align 1
@@ -1137,6 +1139,8 @@ chk_cold_quit:
   br i1 %is_m3, label %exit_ok, label %init_gtk
 
 init_gtk:
+  call void @g_set_prgname(ptr @s_app_id)
+  call void @g_set_application_name(ptr @s_app_title)
   %gtk_ok = call i32 @gtk_init_check(ptr null, ptr null)
   %g_ok = icmp ne i32 %gtk_ok, 0
   br i1 %g_ok, label %load_cfg, label %gtk_fail

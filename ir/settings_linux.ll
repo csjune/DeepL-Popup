@@ -26,6 +26,7 @@ declare void @app_on_settings_cancel()
 
 ; Shared UI helpers from popup_linux.ll
 declare void @linux_ui_ensure_css()
+declare i32 @linux_ui_widget_scale(ptr)
 declare void @linux_ui_setup_rgba(ptr)
 declare void @linux_ui_set_cursor(ptr, i32)
 declare void @linux_ui_style_entry(ptr, i32)
@@ -487,8 +488,15 @@ done:
 ; Painting
 ; ============================================================================
 
-define internal void @draw_segment(ptr %cr, ptr %c, ptr %pal, float %l, float %t, float %r, float %b, ptr %lbl, i32 %checked, i32 %is_left, i32 %hov, i32 %prs, i32 %foc) minsize optsize {
+define internal void @draw_segment(ptr %cr, ptr %c, ptr %pal, float %scf, i32 %dpi, float %l0, float %t0, float %r0, float %b0, ptr %lbl, i32 %checked, i32 %is_left, i32 %hov, i32 %prs, i32 %foc) minsize optsize {
 entry:
+  %l = fmul float %l0, %scf
+  %t = fmul float %t0, %scf
+  %r = fmul float %r0, %scf
+  %b = fmul float %b0, %scf
+  %rad6 = fmul float 6.0, %scf
+  %half = fmul float 5.000000e-01, %scf
+
   %li = call i32 @lml_floor_i32(float %l)
   %ti = call i32 @lml_floor_i32(float %t)
   %ri = call i32 @lml_ceil_i32(float %r)
@@ -496,8 +504,8 @@ entry:
   call void @lml_canvas_set_clip(ptr %c, i32 %li, i32 %ti, i32 %ri, i32 %bi)
 
   %is_l = icmp ne i32 %is_left, 0
-  %rl_ext = fsub float %l, 6.0
-  %rr_ext = fadd float %r, 6.0
+  %rl_ext = fsub float %l, %rad6
+  %rr_ext = fadd float %r, %rad6
   %dl = select i1 %is_l, float %l, float %rl_ext
   %dr = select i1 %is_l, float %rr_ext, float %r
 
@@ -508,7 +516,7 @@ entry:
 
 chk_style:
   %pbg = call i32 @theme_rgb(ptr %pal, i32 14)
-  call void @lml_canvas_fill_rrect(ptr %c, float %dl, float %t, float %dr, float %b, float 6.0, i32 %pbg, float 1.0)
+  call void @lml_canvas_fill_rrect(ptr %c, float %dl, float %t, float %dr, float %b, float %rad6, i32 %pbg, float 1.0)
   %fg_c = call i32 @theme_rgb(ptr %pal, i32 17)
   br label %draw_lbl
 
@@ -518,12 +526,12 @@ unchk_style:
   %bridx = select i1 %is_hov, i32 10, i32 9
   %bg = call i32 @theme_rgb(ptr %pal, i32 %bidx)
   %br = call i32 @theme_rgb(ptr %pal, i32 %bridx)
-  call void @lml_canvas_fill_rrect(ptr %c, float %dl, float %t, float %dr, float %b, float 6.0, i32 %bg, float 1.0)
-  %sl = fadd float %dl, 5.000000e-01
-  %st = fadd float %t, 5.000000e-01
-  %sr = fsub float %dr, 5.000000e-01
-  %sb = fsub float %b, 5.000000e-01
-  call void @lml_canvas_stroke_rrect(ptr %c, float %sl, float %st, float %sr, float %sb, float 6.0, float 1.0, i32 %br, float 1.0)
+  call void @lml_canvas_fill_rrect(ptr %c, float %dl, float %t, float %dr, float %b, float %rad6, i32 %bg, float 1.0)
+  %sl = fadd float %dl, %half
+  %st = fadd float %t, %half
+  %sr = fsub float %dr, %half
+  %sb = fsub float %b, %half
+  call void @lml_canvas_stroke_rrect(ptr %c, float %sl, float %st, float %sr, float %sb, float %rad6, float %scf, i32 %br, float 1.0)
   %fg_u = call i32 @theme_rgb(ptr %pal, i32 3)
   br label %draw_lbl
 
@@ -535,11 +543,11 @@ draw_lbl:
   %tr = call i32 @lml_round_i32(float %t)
   %rr = call i32 @lml_round_i32(float %r)
   %br_i = call i32 @lml_round_i32(float %b)
-  call void @render_draw_text(ptr %cr, i32 %fid, i32 96, ptr %lbl, i32 %lr, i32 %tr, i32 %rr, i32 %br_i, i32 %fg, i32 2085)
+  call void @render_draw_text(ptr %cr, i32 %fid, i32 %dpi, ptr %lbl, i32 %lr, i32 %tr, i32 %rr, i32 %br_i, i32 %fg, i32 2085)
   %is_fc = icmp ne i32 %foc, 0
   br i1 %is_fc, label %dfoc, label %done
 dfoc:
-  call void @render_draw_focus_ring(ptr %c, ptr %pal, float %l, float %t, float %r, float %b, float 1.0)
+  call void @render_draw_focus_ring(ptr %c, ptr %pal, float %l, float %t, float %r, float %b, float %scf)
   br label %done
 done:
   ret void
@@ -550,10 +558,19 @@ entry:
   %pal = alloca %struct.Theme, align 4
   %canvas = alloca %struct.Canvas, align 8
 
+  %sf = call i32 @linux_ui_widget_scale(ptr %da)
+  %dpi = mul i32 %sf, 96
+  %scf = sitofp i32 %sf to float
+  %pw = mul i32 430, %sf
+  %ph = mul i32 482, %sf
+  %rad4 = fmul float 4.0, %scf
+  %rad6 = fmul float 6.0, %scf
+  %half = fmul float 5.000000e-01, %scf
+
   %dark = load i32, ptr @g_set_dark, align 4
   %lang = call i32 @i18n_current()
   call void @settings_ensure_layout()
-  %memcr = call ptr @render_begin_frame(i32 430, i32 482, i32 96, ptr %canvas)
+  %memcr = call ptr @render_begin_frame(i32 %pw, i32 %ph, i32 %dpi, ptr %canvas)
   %ok = icmp ne ptr %memcr, null
   br i1 %ok, label %draw, label %done
 
@@ -575,38 +592,61 @@ draw:
   %prs = load i32, ptr @g_spress, align 4
   %foc = load i32, ptr @g_sfocus, align 4
 
+  ; Common scaled horizontal columns
+  %x24 = mul i32 24, %sf
+  %x366 = mul i32 366, %sf
+  %x406 = mul i32 406, %sf
+
   ; Title: "Settings" (y = 16..48)
+  %y16 = mul i32 16, %sf
+  %y48 = mul i32 48, %sf
   %w_set = call ptr @ui_str_w(i32 3, i32 %lang)
-  call void @render_draw_text(ptr %memcr, i32 3, i32 96, ptr %w_set, i32 24, i32 16, i32 366, i32 48, i32 %txt, i32 2084)
+  call void @render_draw_text(ptr %memcr, i32 3, i32 %dpi, ptr %w_set, i32 %x24, i32 %y16, i32 %x366, i32 %y48, i32 %txt, i32 2084)
 
   ; Close IconButton (id 1)
-  %c_l = load float, ptr getelementptr (%struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 0, i32 0), align 4
-  %c_t = load float, ptr getelementptr (%struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 0, i32 1), align 4
-  %c_r = load float, ptr getelementptr (%struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 0, i32 2), align 4
-  %c_b = load float, ptr getelementptr (%struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 0, i32 3), align 4
+  %c_l0 = load float, ptr getelementptr (%struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 0, i32 0), align 4
+  %c_t0 = load float, ptr getelementptr (%struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 0, i32 1), align 4
+  %c_r0 = load float, ptr getelementptr (%struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 0, i32 2), align 4
+  %c_b0 = load float, ptr getelementptr (%struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 0, i32 3), align 4
+  %c_l = fmul float %c_l0, %scf
+  %c_t = fmul float %c_t0, %scf
+  %c_r = fmul float %c_r0, %scf
+  %c_b = fmul float %c_b0, %scf
   %c_hv = icmp eq i32 %hov, 1
   %c_pr = icmp eq i32 %prs, 1
   %c_fc = icmp eq i32 %foc, 1
   %c_hvi = zext i1 %c_hv to i32
   %c_pri = zext i1 %c_pr to i32
   %c_fci = zext i1 %c_fc to i32
-  call void @render_draw_icon_button(ptr %memcr, ptr %canvas, ptr %pal, float 1.0, i32 96, float %c_l, float %c_t, float %c_r, float %c_b, i16 59153, i32 %c_hvi, i32 %c_pri, i32 %c_fci)
+  call void @render_draw_icon_button(ptr %memcr, ptr %canvas, ptr %pal, float %scf, i32 %dpi, float %c_l, float %c_t, float %c_r, float %c_b, i16 59153, i32 %c_hvi, i32 %c_pri, i32 %c_fci)
 
   ; FieldLabel: "DeepL API key" (y = 64..82)
+  %y64 = mul i32 64, %sf
+  %y82 = mul i32 82, %sf
   %w_ak = call ptr @ui_str_w(i32 16, i32 %lang)
-  call void @render_draw_text(ptr %memcr, i32 1, i32 96, ptr %w_ak, i32 24, i32 64, i32 406, i32 82, i32 %txt, i32 2084)
+  call void @render_draw_text(ptr %memcr, i32 1, i32 %dpi, ptr %w_ak, i32 %x24, i32 %y64, i32 %x406, i32 %y82, i32 %txt, i32 2084)
 
-  ; Key TextField frame (rect 1)
-  call void @lml_canvas_fill_rrect(ptr %canvas, float 2.400000e+01, float 8.800000e+01, float 4.060000e+02, float 1.200000e+02, float 6.0, i32 %surf, float 1.0)
+  ; Key TextField frame (rect 1: 24..406, 88..120)
+  %f24 = fmul float 2.400000e+01, %scf
+  %f406 = fmul float 4.060000e+02, %scf
+  %f88 = fmul float 8.800000e+01, %scf
+  %f120 = fmul float 1.200000e+02, %scf
+  call void @lml_canvas_fill_rrect(ptr %canvas, float %f24, float %f88, float %f406, float %f120, float %rad6, i32 %surf, float 1.0)
   %ke = load ptr, ptr @g_key_entry, align 8
   %k_foc_i = call i32 @gtk_widget_has_focus(ptr %ke)
   %k_foc = icmp ne i32 %k_foc_i, 0
   %k_bdr = select i1 %k_foc, i32 %act_br, i32 %bdr
-  call void @lml_canvas_stroke_rrect(ptr %canvas, float 2.450000e+01, float 8.850000e+01, float 4.055000e+02, float 1.195000e+02, float 6.0, float 1.0, i32 %k_bdr, float 1.0)
+  %kf_l = fadd float %f24, %half
+  %kf_t = fadd float %f88, %half
+  %kf_r = fsub float %f406, %half
+  %kf_b = fsub float %f120, %half
+  call void @lml_canvas_stroke_rrect(ptr %canvas, float %kf_l, float %kf_t, float %kf_r, float %kf_b, float %rad6, float %scf, i32 %k_bdr, float 1.0)
 
   ; FieldLabel: "API plan" (y = 136..154)
+  %y136 = mul i32 136, %sf
+  %y154 = mul i32 154, %sf
   %w_pl = call ptr @ui_str_w(i32 18, i32 %lang)
-  call void @render_draw_text(ptr %memcr, i32 1, i32 96, ptr %w_pl, i32 24, i32 136, i32 406, i32 154, i32 %txt, i32 2084)
+  call void @render_draw_text(ptr %memcr, i32 1, i32 %dpi, ptr %w_pl, i32 %x24, i32 %y136, i32 %x406, i32 %y154, i32 %txt, i32 2084)
 
   ; Free (id 2) & Pro (id 3) SegmentButtons
   %fr_val = load i32, ptr @g_free_api, align 4
@@ -620,7 +660,7 @@ draw:
   %f_hvi = zext i1 %f_hv to i32
   %f_pri = zext i1 %f_pr to i32
   %f_fci = zext i1 %f_fc to i32
-  call void @draw_segment(ptr %memcr, ptr %canvas, ptr %pal, float 2.400000e+01, float 1.600000e+02, float 9.200000e+01, float 1.920000e+02, ptr @w_free, i32 %fr_chk, i32 1, i32 %f_hvi, i32 %f_pri, i32 %f_fci)
+  call void @draw_segment(ptr %memcr, ptr %canvas, ptr %pal, float %scf, i32 %dpi, float 2.400000e+01, float 1.600000e+02, float 9.200000e+01, float 1.920000e+02, ptr @w_free, i32 %fr_chk, i32 1, i32 %f_hvi, i32 %f_pri, i32 %f_fci)
 
   %p_hv = icmp eq i32 %hov, 3
   %p_pr = icmp eq i32 %prs, 3
@@ -628,17 +668,21 @@ draw:
   %p_hvi = zext i1 %p_hv to i32
   %p_pri = zext i1 %p_pr to i32
   %p_fci = zext i1 %p_fc to i32
-  call void @draw_segment(ptr %memcr, ptr %canvas, ptr %pal, float 9.200000e+01, float 1.600000e+02, float 1.600000e+02, float 1.920000e+02, ptr @w_pro, i32 %pr_chk, i32 0, i32 %p_hvi, i32 %p_pri, i32 %p_fci)
+  call void @draw_segment(ptr %memcr, ptr %canvas, ptr %pal, float %scf, i32 %dpi, float 9.200000e+01, float 1.600000e+02, float 1.600000e+02, float 1.920000e+02, ptr @w_pro, i32 %pr_chk, i32 0, i32 %p_hvi, i32 %p_pri, i32 %p_fci)
 
   ; Privacy notice (y = 204..242)
+  %y204 = mul i32 204, %sf
+  %y242 = mul i32 242, %sf
   %w_pn = call ptr @ui_str_w(i32 19, i32 %lang)
-  call void @render_draw_text(ptr %memcr, i32 2, i32 96, ptr %w_pn, i32 24, i32 204, i32 406, i32 242, i32 %mut, i32 2064)
+  call void @render_draw_text(ptr %memcr, i32 2, i32 %dpi, ptr %w_pn, i32 %x24, i32 %y204, i32 %x406, i32 %y242, i32 %mut, i32 2064)
 
   ; FieldLabel: "Startup" (y = 252..270)
+  %y252 = mul i32 252, %sf
+  %y270 = mul i32 270, %sf
   %w_st = call ptr @ui_str_w(i32 20, i32 %lang)
-  call void @render_draw_text(ptr %memcr, i32 1, i32 96, ptr %w_st, i32 24, i32 252, i32 406, i32 270, i32 %txt, i32 2084)
+  call void @render_draw_text(ptr %memcr, i32 1, i32 %dpi, ptr %w_st, i32 %x24, i32 %y252, i32 %x406, i32 %y270, i32 %txt, i32 2084)
 
-  ; ToggleSwitch (id 4)
+  ; ToggleSwitch (id 4: 24..406, 276..308)
   %tg_chk = load i32, ptr @g_launch_startup, align 4
   %tg_hv = icmp eq i32 %hov, 4
   %tg_pr = icmp eq i32 %prs, 4
@@ -647,13 +691,17 @@ draw:
   %tg_pri = zext i1 %tg_pr to i32
   %tg_fci = zext i1 %tg_fc to i32
   %w_ls = call ptr @ui_str_w(i32 21, i32 %lang)
-  call void @render_draw_toggle_switch(ptr %memcr, ptr %canvas, ptr %pal, float 1.0, i32 96, float 2.400000e+01, float 2.760000e+02, float 4.060000e+02, float 3.080000e+02, ptr %w_ls, i32 %tg_chk, i32 %tg_hvi, i32 %tg_pri, i32 %tg_fci)
+  %f276 = fmul float 2.760000e+02, %scf
+  %f308 = fmul float 3.080000e+02, %scf
+  call void @render_draw_toggle_switch(ptr %memcr, ptr %canvas, ptr %pal, float %scf, i32 %dpi, float %f24, float %f276, float %f406, float %f308, ptr %w_ls, i32 %tg_chk, i32 %tg_hvi, i32 %tg_pri, i32 %tg_fci)
 
   ; FieldLabel: "Interface language" (y = 322..340)
+  %y322 = mul i32 322, %sf
+  %y340 = mul i32 340, %sf
   %w_il = call ptr @ui_str_w(i32 26, i32 %lang)
-  call void @render_draw_text(ptr %memcr, i32 1, i32 96, ptr %w_il, i32 24, i32 322, i32 406, i32 340, i32 %txt, i32 2084)
+  call void @render_draw_text(ptr %memcr, i32 1, i32 %dpi, ptr %w_il, i32 %x24, i32 %y322, i32 %x406, i32 %y340, i32 %txt, i32 2084)
 
-  ; SelectBox (id 5)
+  ; SelectBox (id 5: 24..204, 346..382)
   %sb_hv = icmp eq i32 %hov, 5
   %sb_pr = icmp eq i32 %prs, 5
   %sb_fc = icmp eq i32 %foc, 5
@@ -662,15 +710,27 @@ draw:
   %sbr_idx = select i1 %sb_hv, i32 10, i32 9
   %sbg = call i32 @theme_rgb(ptr %pal, i32 %sbg_idx)
   %sbr = call i32 @theme_rgb(ptr %pal, i32 %sbr_idx)
-  call void @lml_canvas_fill_rrect(ptr %canvas, float 2.400000e+01, float 3.460000e+02, float 2.040000e+02, float 3.820000e+02, float 6.0, i32 %sbg, float 1.0)
-  call void @lml_canvas_stroke_rrect(ptr %canvas, float 2.450000e+01, float 3.465000e+02, float 2.035000e+02, float 3.815000e+02, float 6.0, float 1.0, i32 %sbr, float 1.0)
+  %f204 = fmul float 2.040000e+02, %scf
+  %f346 = fmul float 3.460000e+02, %scf
+  %f382 = fmul float 3.820000e+02, %scf
+  call void @lml_canvas_fill_rrect(ptr %canvas, float %f24, float %f346, float %f204, float %f382, float %rad6, i32 %sbg, float 1.0)
+  %sbs_l = fadd float %f24, %half
+  %sbs_t = fadd float %f346, %half
+  %sbs_r = fsub float %f204, %half
+  %sbs_b = fsub float %f382, %half
+  call void @lml_canvas_stroke_rrect(ptr %canvas, float %sbs_l, float %sbs_t, float %sbs_r, float %sbs_b, float %rad6, float %scf, i32 %sbr, float 1.0)
   %iidx = load i32, ptr @g_iface_idx, align 4
   %opt_w = call ptr @iface_option_w(i32 %iidx, i32 %lang)
-  call void @render_draw_text(ptr %memcr, i32 0, i32 96, ptr %opt_w, i32 36, i32 346, i32 178, i32 382, i32 %txt, i32 34852)
-  call void @render_draw_glyph(ptr %memcr, i32 6, i32 96, i16 59149, i32 178, i32 346, i32 194, i32 382, i32 %txt)
+  %x36 = mul i32 36, %sf
+  %x178 = mul i32 178, %sf
+  %x194 = mul i32 194, %sf
+  %y346 = mul i32 346, %sf
+  %y382 = mul i32 382, %sf
+  call void @render_draw_text(ptr %memcr, i32 0, i32 %dpi, ptr %opt_w, i32 %x36, i32 %y346, i32 %x178, i32 %y382, i32 %txt, i32 34852)
+  call void @render_draw_glyph(ptr %memcr, i32 6, i32 %dpi, i16 59149, i32 %x178, i32 %y346, i32 %x194, i32 %y382, i32 %txt)
   br i1 %sb_fc, label %sb_dfoc, label %chk_msg
 sb_dfoc:
-  call void @render_draw_focus_ring(ptr %canvas, ptr %pal, float 2.400000e+01, float 3.460000e+02, float 2.040000e+02, float 3.820000e+02, float 1.0)
+  call void @render_draw_focus_ring(ptr %canvas, ptr %pal, float %f24, float %f346, float %f204, float %f382, float %scf)
   br label %chk_msg
 
 chk_msg:
@@ -678,16 +738,24 @@ chk_msg:
   %has_m = icmp ne i16 %m0, 0
   br i1 %has_m, label %draw_msg, label %draw_footer
 draw_msg:
-  call void @render_draw_text(ptr %memcr, i32 2, i32 96, ptr @g_set_msg_w, i32 24, i32 386, i32 406, i32 420, i32 %dng, i32 2064)
+  %y386 = mul i32 386, %sf
+  %y420 = mul i32 420, %sf
+  call void @render_draw_text(ptr %memcr, i32 2, i32 %dpi, ptr @g_set_msg_w, i32 %x24, i32 %y386, i32 %x406, i32 %y420, i32 %dng, i32 2064)
   br label %draw_footer
 
 draw_footer:
-  %cn_l = load float, ptr getelementptr (%struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 6, i32 0), align 4
-  %cn_t = load float, ptr getelementptr (%struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 6, i32 1), align 4
-  %cn_r = load float, ptr getelementptr (%struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 6, i32 2), align 4
-  %cn_b = load float, ptr getelementptr (%struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 6, i32 3), align 4
+  %cn_l0 = load float, ptr getelementptr (%struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 6, i32 0), align 4
+  %cn_t0 = load float, ptr getelementptr (%struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 6, i32 1), align 4
+  %cn_r0 = load float, ptr getelementptr (%struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 6, i32 2), align 4
+  %cn_b0 = load float, ptr getelementptr (%struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 6, i32 3), align 4
+  %cn_l = fmul float %cn_l0, %scf
+  %cn_t = fmul float %cn_t0, %scf
+  %cn_r = fmul float %cn_r0, %scf
+  %cn_b = fmul float %cn_b0, %scf
   %vr_i = call i32 @lml_round_i32(float %cn_l)
-  call void @render_draw_text(ptr %memcr, i32 2, i32 96, ptr @s_dp_app_ver, i32 24, i32 422, i32 %vr_i, i32 458, i32 %mut, i32 2084)
+  %y422 = mul i32 422, %sf
+  %y458 = mul i32 458, %sf
+  call void @render_draw_text(ptr %memcr, i32 2, i32 %dpi, ptr @s_dp_app_ver, i32 %x24, i32 %y422, i32 %vr_i, i32 %y458, i32 %mut, i32 2084)
 
   ; Cancel button (id 6)
   %cn_hv = icmp eq i32 %hov, 6
@@ -697,13 +765,17 @@ draw_footer:
   %cn_pri = zext i1 %cn_pr to i32
   %cn_fci = zext i1 %cn_fc to i32
   %w_cn = call ptr @ui_str_w(i32 22, i32 %lang)
-  call void @render_draw_action_button(ptr %memcr, ptr %canvas, ptr %pal, float 1.0, i32 96, float %cn_l, float %cn_t, float %cn_r, float %cn_b, ptr %w_cn, i16 0, i32 0, i32 1, i32 %cn_hvi, i32 %cn_pri, i32 %cn_fci)
+  call void @render_draw_action_button(ptr %memcr, ptr %canvas, ptr %pal, float %scf, i32 %dpi, float %cn_l, float %cn_t, float %cn_r, float %cn_b, ptr %w_cn, i16 0, i32 0, i32 1, i32 %cn_hvi, i32 %cn_pri, i32 %cn_fci)
 
   ; Save button (id 7, primary)
-  %sv_l = load float, ptr getelementptr (%struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 7, i32 0), align 4
-  %sv_t = load float, ptr getelementptr (%struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 7, i32 1), align 4
-  %sv_r = load float, ptr getelementptr (%struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 7, i32 2), align 4
-  %sv_b = load float, ptr getelementptr (%struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 7, i32 3), align 4
+  %sv_l0 = load float, ptr getelementptr (%struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 7, i32 0), align 4
+  %sv_t0 = load float, ptr getelementptr (%struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 7, i32 1), align 4
+  %sv_r0 = load float, ptr getelementptr (%struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 7, i32 2), align 4
+  %sv_b0 = load float, ptr getelementptr (%struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 7, i32 3), align 4
+  %sv_l = fmul float %sv_l0, %scf
+  %sv_t = fmul float %sv_t0, %scf
+  %sv_r = fmul float %sv_r0, %scf
+  %sv_b = fmul float %sv_b0, %scf
   %sv_hv = icmp eq i32 %hov, 7
   %sv_pr = icmp eq i32 %prs, 7
   %sv_fc = icmp eq i32 %foc, 7
@@ -711,7 +783,7 @@ draw_footer:
   %sv_pri = zext i1 %sv_pr to i32
   %sv_fci = zext i1 %sv_fc to i32
   %w_sv = call ptr @ui_str_w(i32 23, i32 %lang)
-  call void @render_draw_action_button(ptr %memcr, ptr %canvas, ptr %pal, float 1.0, i32 96, float %sv_l, float %sv_t, float %sv_r, float %sv_b, ptr %w_sv, i16 0, i32 1, i32 1, i32 %sv_hvi, i32 %sv_pri, i32 %sv_fci)
+  call void @render_draw_action_button(ptr %memcr, ptr %canvas, ptr %pal, float %scf, i32 %dpi, float %sv_l, float %sv_t, float %sv_r, float %sv_b, ptr %w_sv, i16 0, i32 1, i32 1, i32 %sv_hvi, i32 %sv_pri, i32 %sv_fci)
 
   ; Interface language dropdown overlay (when open)
   %dd_o = load i32, ptr @g_dd_open, align 4
@@ -719,18 +791,36 @@ draw_footer:
   br i1 %is_ddo, label %draw_dd, label %blit
 
 draw_dd:
-  call void @lml_canvas_fill_rrect(ptr %canvas, float 2.600000e+01, float 3.720000e+02, float 2.060000e+02, float 4.760000e+02, float 6.0, i32 0, float 0x3FC99999A0000000)
-  call void @lml_canvas_fill_rrect(ptr %canvas, float 2.400000e+01, float 3.700000e+02, float 2.040000e+02, float 4.740000e+02, float 6.0, i32 %surf, float 1.0)
+  %f26 = fmul float 2.600000e+01, %scf
+  %f372 = fmul float 3.720000e+02, %scf
+  %f206 = fmul float 2.060000e+02, %scf
+  %f476 = fmul float 4.760000e+02, %scf
+  %f370 = fmul float 3.700000e+02, %scf
+  %f474 = fmul float 4.740000e+02, %scf
+  call void @lml_canvas_fill_rrect(ptr %canvas, float %f26, float %f372, float %f206, float %f476, float %rad6, i32 0, float 0x3FC99999A0000000)
+  call void @lml_canvas_fill_rrect(ptr %canvas, float %f24, float %f370, float %f204, float %f474, float %rad6, i32 %surf, float 1.0)
   %bb_col = call i32 @theme_rgb(ptr %pal, i32 9)
-  call void @lml_canvas_stroke_rrect(ptr %canvas, float 2.450000e+01, float 3.705000e+02, float 2.035000e+02, float 4.735000e+02, float 6.0, float 1.0, i32 %bb_col, float 1.0)
+  %dd_sl = fadd float %f24, %half
+  %dd_st = fadd float %f370, %half
+  %dd_sr = fsub float %f204, %half
+  %dd_sb = fsub float %f474, %half
+  call void @lml_canvas_stroke_rrect(ptr %canvas, float %dd_sl, float %dd_st, float %dd_sr, float %dd_sb, float %rad6, float %scf, i32 %bb_col, float 1.0)
+  %f28 = fmul float 2.800000e+01, %scf
+  %f200 = fmul float 2.000000e+02, %scf
+  %x32 = mul i32 32, %sf
+  %x52 = mul i32 52, %sf
+  %x56 = mul i32 56, %sf
+  %x200 = mul i32 200, %sf
   br label %dd_loop
 
 dd_loop:
   %oi = phi i32 [ 0, %draw_dd ], [ %oi1, %dd_next ]
   %oif = sitofp i32 %oi to float
   %oy0 = fmul float %oif, 3.200000e+01
-  %ot = fadd float 3.740000e+02, %oy0
-  %ob = fadd float %ot, 3.200000e+01
+  %ot0 = fadd float 3.740000e+02, %oy0
+  %ob0 = fadd float %ot0, 3.200000e+01
+  %ot = fmul float %ot0, %scf
+  %ob = fmul float %ob0, %scf
   %ot_i = call i32 @lml_round_i32(float %ot)
   %ob_i = call i32 @lml_round_i32(float %ob)
   %is_sel = icmp eq i32 %oi, %iidx
@@ -738,17 +828,17 @@ dd_loop:
   %is_hv = icmp eq i32 %hov, %hid
   br i1 %is_sel, label %dd_sel, label %dd_chkhv
 dd_sel:
-  call void @lml_canvas_fill_rrect(ptr %canvas, float 2.800000e+01, float %ot, float 2.000000e+02, float %ob, float 4.0, i32 %act_bg, float 1.0)
-  call void @render_draw_glyph(ptr %memcr, i32 5, i32 96, i16 59198, i32 32, i32 %ot_i, i32 52, i32 %ob_i, i32 %txt)
+  call void @lml_canvas_fill_rrect(ptr %canvas, float %f28, float %ot, float %f200, float %ob, float %rad4, i32 %act_bg, float 1.0)
+  call void @render_draw_glyph(ptr %memcr, i32 5, i32 %dpi, i16 59198, i32 %x32, i32 %ot_i, i32 %x52, i32 %ob_i, i32 %txt)
   br label %dd_txt
 dd_chkhv:
   br i1 %is_hv, label %dd_hv, label %dd_txt
 dd_hv:
-  call void @lml_canvas_fill_rrect(ptr %canvas, float 2.800000e+01, float %ot, float 2.000000e+02, float %ob, float 4.0, i32 %hov_bg, float 1.0)
+  call void @lml_canvas_fill_rrect(ptr %canvas, float %f28, float %ot, float %f200, float %ob, float %rad4, i32 %hov_bg, float 1.0)
   br label %dd_txt
 dd_txt:
   %ow = call ptr @iface_option_w(i32 %oi, i32 %lang)
-  call void @render_draw_text(ptr %memcr, i32 0, i32 96, ptr %ow, i32 56, i32 %ot_i, i32 200, i32 %ob_i, i32 %txt, i32 2084)
+  call void @render_draw_text(ptr %memcr, i32 0, i32 %dpi, ptr %ow, i32 %x56, i32 %ot_i, i32 %x200, i32 %ob_i, i32 %txt, i32 2084)
   br label %dd_next
 dd_next:
   %oi1 = add i32 %oi, 1

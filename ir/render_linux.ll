@@ -25,6 +25,7 @@ declare void @cairo_destroy(ptr)
 declare void @cairo_save(ptr)
 declare void @cairo_restore(ptr)
 declare void @cairo_translate(ptr, double, double)
+declare void @cairo_scale(ptr, double, double)
 declare void @cairo_set_source_rgb(ptr, double, double, double)
 declare void @cairo_set_source_rgba(ptr, double, double, double, double)
 declare void @cairo_set_source_surface(ptr, ptr, double, double)
@@ -68,6 +69,7 @@ declare void @g_object_unref(ptr)
 @g_cr = internal global ptr null, align 8
 @g_surf_w = internal global i32 0, align 4
 @g_surf_h = internal global i32 0, align 4
+@g_surf_scale = internal global i32 1, align 4
 
 ; 1x1 measurement surface for off-paint text measurements (when cr == null)
 @g_meas_surf = internal global ptr null, align 8
@@ -137,6 +139,10 @@ mk_new:
   store i32 %h, ptr @g_surf_h, align 4
   br label %prep
 prep:
+  %d_cl = call i32 @lml_iclamp(i32 %dpi, i32 96, i32 384)
+  %sf0 = sdiv i32 %d_cl, 96
+  %sf = call i32 @lml_iclamp(i32 %sf0, i32 1, i32 4)
+  store i32 %sf, ptr @g_surf_scale, align 4
   %surf = load ptr, ptr @g_surf, align 8
   %cr = load ptr, ptr @g_cr, align 8
   call void @cairo_surface_flush(ptr %surf)
@@ -158,8 +164,14 @@ entry:
   br i1 %ok, label %blit, label %done
 blit:
   call void @cairo_surface_mark_dirty(ptr %surf)
+  %sf = load i32, ptr @g_surf_scale, align 4
+  %sfd = sitofp i32 %sf to double
+  %inv = fdiv double 1.0, %sfd
+  call void @cairo_save(ptr %dst_cr)
+  call void @cairo_scale(ptr %dst_cr, double %inv, double %inv)
   call void @cairo_set_source_surface(ptr %dst_cr, ptr %surf, double 0.0, double 0.0)
   call void @cairo_paint(ptr %dst_cr)
+  call void @cairo_restore(ptr %dst_cr)
   br label %done
 done:
   ret void
@@ -176,6 +188,9 @@ entry:
   br i1 %ok, label %draw, label %done
 draw:
   call void @cairo_surface_mark_dirty(ptr %surf)
+  %sf = load i32, ptr @g_surf_scale, align 4
+  %sfd = sitofp i32 %sf to double
+  %inv = fdiv double 1.0, %sfd
   %wd = sitofp i32 %w to double
   %hd = sitofp i32 %h to double
 
@@ -185,7 +200,7 @@ draw:
   call void @cairo_paint(ptr %dst_cr)
   call void @cairo_restore(ptr %dst_cr)
 
-  ; Clip to rounded rectangle and paint backing surface
+  ; Clip to rounded rectangle and paint backing surface (scaled 1/sf for 1:1 HiDPI)
   call void @cairo_save(ptr %dst_cr)
   call void @cairo_new_sub_path(ptr %dst_cr)
   %xr = fsub double %wd, %rad
@@ -196,6 +211,7 @@ draw:
   call void @cairo_arc(ptr %dst_cr, double %rad, double %rad, double %rad, double 3.141592653589793, double 4.71238898038469)
   call void @cairo_close_path(ptr %dst_cr)
   call void @cairo_clip(ptr %dst_cr)
+  call void @cairo_scale(ptr %dst_cr, double %inv, double %inv)
   call void @cairo_set_source_surface(ptr %dst_cr, ptr %surf, double 0.0, double 0.0)
   call void @cairo_paint(ptr %dst_cr)
   call void @cairo_restore(ptr %dst_cr)
@@ -244,6 +260,9 @@ entry:
   br i1 %ok, label %draw, label %done
 draw:
   call void @cairo_surface_mark_dirty(ptr %surf)
+  %sf = load i32, ptr @g_surf_scale, align 4
+  %sfd = sitofp i32 %sf to double
+  %inv = fdiv double 1.0, %sfd
   %wd = sitofp i32 %w to double
   %hd = sitofp i32 %h to double
 
@@ -258,6 +277,7 @@ draw:
   call void @cairo_arc(ptr %dst_cr, double %rad, double %rad, double %rad, double 3.141592653589793, double 4.71238898038469)
   call void @cairo_close_path(ptr %dst_cr)
   call void @cairo_clip(ptr %dst_cr)
+  call void @cairo_scale(ptr %dst_cr, double %inv, double %inv)
   call void @cairo_set_source_surface(ptr %dst_cr, ptr %surf, double 0.0, double 0.0)
   call void @cairo_paint(ptr %dst_cr)
   call void @cairo_restore(ptr %dst_cr)
