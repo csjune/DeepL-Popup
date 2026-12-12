@@ -13,29 +13,91 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  CARGO_TERM_COLOR: always
-  CARGO_INCREMENTAL: 0
-
 jobs:
-  check:
-    name: Format, lint and test
-    # The app is Windows-only; its Win32 code and tests only build here.
+  build:
+    name: Build and test (Windows)
     runs-on: windows-latest
+
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout
+        uses: actions/checkout@v7
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
+      - name: Ensure LLVM toolchain
+        shell: pwsh
+        run: |
+          $llvmBin = "C:\Program Files\LLVM\bin"
+          if ((Test-Path (Join-Path $llvmBin "clang.exe")) -and (Test-Path (Join-Path $llvmBin "lld-link.exe"))) {
+            Add-Content -Path $env:GITHUB_PATH -Value $llvmBin
+            $env:PATH = "$llvmBin;$env:PATH"
+          }
+          if (-not (Get-Command clang.exe -ErrorAction SilentlyContinue) -or -not (Get-Command lld-link.exe -ErrorAction SilentlyContinue)) {
+            choco install llvm --no-progress -y
+            if (Test-Path $llvmBin) {
+              Add-Content -Path $env:GITHUB_PATH -Value $llvmBin
+              $env:PATH = "$llvmBin;$env:PATH"
+            }
+          }
+          clang --version
+          lld-link --version
 
-      - uses: Swatinem/rust-cache@v2
+      - name: Verify version metadata consistency
+        shell: pwsh
+        run: |
+          $rc = Get-Content -Raw -Path deepl-popup.rc
+          if ($rc -notmatch 'VALUE\s+"ProductVersion",\s*"([^"]+)"') { throw "ProductVersion not found in deepl-popup.rc" }
+          $ver = $Matches[1]
+          if ($rc -notmatch 'VALUE\s+"FileVersion",\s*"([^"]+)"' -or $Matches[1] -cne $ver) {
+            throw "FileVersion does not match ProductVersion ($ver) in deepl-popup.rc"
+          }
+          if ($ver -notmatch '^(\d+)\.(\d+)\.(\d+)') { throw "Invalid semver in deepl-popup.rc: $ver" }
+          $maj = $Matches[1]; $min = $Matches[2]; $pat = $Matches[3]
+          $numVer = "$maj,$min,$pat,0"
+          if ($rc -notmatch "(?m)^\s*FILEVERSION\s+$([regex]::Escape($numVer))\s*$") {
+            throw "FILEVERSION does not match $numVer in deepl-popup.rc"
+          }
+          if ($rc -notmatch "(?m)^\s*PRODUCTVERSION\s+$([regex]::Escape($numVer))\s*$") {
+            throw "PRODUCTVERSION does not match $numVer in deepl-popup.rc"
+          }
 
-      - name: Check formatting
-        run: cargo fmt --check
+          $dispVer = if ($pat -eq "0") { "v$maj.$min" } else { "v$maj.$min.$pat" }
+          function Assert-IrUtf16([string]$path, [string]$sym, [string]$expected) {
+            $text = Get-Content -Raw -Path $path
+            if ($text -notmatch "$([regex]::Escape($sym))\s*=\s*[^[]+\[[^\]]+\]\s*\[([^\]]+)\]") {
+              throw "$sym not found in $path"
+            }
+            $codes = [regex]::Matches($Matches[1], 'i16\s+(-?\d+)') | ForEach-Object { [int]$_.Groups[1].Value }
+            if ($codes.Count -lt 2 -or $codes[-1] -ne 0) {
+              throw "$sym must be NUL-terminated in $path"
+            }
+            $decoded = -join ($codes[0..($codes.Count - 2)] | ForEach-Object { [char]$_ })
+            if ($decoded -cne $expected) {
+              throw "$sym in $path decoded to '$decoded', expected '$expected'"
+            }
+          }
+          Assert-IrUtf16 "ir/02_i18n_data.ll" "@s_dp_ver" $dispVer
+          Assert-IrUtf16 "ir/02_i18n_data.ll" "@s_dp_app_ver" "DeepL Popup $dispVer"
+          Assert-IrUtf16 "ir/02_i18n_data.ll" "@s_dp_tray_tip" "DeepL Popup $dispVer $([char]0x00B7) Ctrl+F9"
+          Assert-IrUtf16 "ir/05_platform_http.ll" "@w_ua" "DeepL-Popup/$ver"
+          Write-Host "Version metadata verified: $ver ($dispVer)"
 
-      - name: Clippy
-        run: cargo clippy --all-targets -- -D warnings
+      - name: Run tests
+        shell: pwsh
+        run: .\build.ps1 -Test
 
-      - name: Test
-        run: cargo test
+      - name: Build release
+        shell: pwsh
+        run: .\build.ps1
+
+      - name: Verify zero-CRT imports
+        shell: pwsh
+        run: |
+          if (-not (Test-Path build\deepl-popup.exe)) { throw "build\deepl-popup.exe was not produced" }
+          $readobj = Get-Command llvm-readobj.exe -ErrorAction SilentlyContinue
+          if ($readobj) {
+            $imports = & $readobj.Source --coff-imports build\deepl-popup.exe
+            $bad = $imports | Select-String -Pattern 'vcruntime|ucrtbase|msvcrt|api-ms-win-crt' -CaseSensitive:$false
+            if ($bad) {
+              throw "Unexpected CRT DLL import detected:`n$($bad -join "`n")"
+            }
+            Write-Host "Zero-CRT check passed."
+          }

@@ -1,5 +1,6 @@
-# Rust build output
-/target/
+# Build output
+/build/
+/dist/
 *.pdb
 
 # Scratch files (icon generation drafts, etc.)

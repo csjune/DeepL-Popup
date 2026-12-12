@@ -1,60 +1,118 @@
 name: Release
 
-# Pushing a tag like v0.1.4 builds the executable and attaches it to the
+# Pushing a tag like v0.2.0 builds the executable and attaches it to the
 # GitHub release for that tag, creating the release if it does not exist yet.
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, for example v0.2.0"
+        required: true
+        type: string
 
 permissions:
   contents: write
-
-env:
-  CARGO_TERM_COLOR: always
-  CARGO_INCREMENTAL: 0
 
 jobs:
   release:
     name: Build and publish
     runs-on: windows-latest
+    env:
+      RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
 
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
-
-      - name: Check that the tag matches the package version
+      - name: Verify release version
         shell: pwsh
         run: |
-          $version = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
-          $tag = '${{ github.ref_name }}'
-          # A tag may drop a zero patch: v0.1 is version 0.1.0.
+          $tag = $env:RELEASE_TAG
           $tagVersion = $tag.TrimStart('v')
           if ($tagVersion.Split('.').Count -eq 2) { $tagVersion += '.0' }
-          if ($tagVersion -ne $version) {
-            throw "Tag $tag does not match the version $version in Cargo.toml."
+          if ($tagVersion -notmatch '^(\d+)\.(\d+)\.(\d+)$') {
+            throw "Invalid release tag: $tag"
+          }
+          $maj = $Matches[1]; $min = $Matches[2]; $pat = $Matches[3]
+          $numVer = "$maj,$min,$pat,0"
+
+          $rc = Get-Content -Raw -Path deepl-popup.rc
+          if ($rc -notmatch "(?m)^\s*FILEVERSION\s+$([regex]::Escape($numVer))\s*$") {
+            throw "deepl-popup.rc FILEVERSION does not match $numVer for tag $tag"
+          }
+          if ($rc -notmatch "(?m)^\s*PRODUCTVERSION\s+$([regex]::Escape($numVer))\s*$") {
+            throw "deepl-popup.rc PRODUCTVERSION does not match $numVer for tag $tag"
+          }
+          if ($rc -notmatch 'VALUE\s+"FileVersion",\s*"([^"]+)"' -or $Matches[1] -cne $tagVersion) {
+            throw "deepl-popup.rc FileVersion does not match $tagVersion"
+          }
+          if ($rc -notmatch 'VALUE\s+"ProductVersion",\s*"([^"]+)"' -or $Matches[1] -cne $tagVersion) {
+            throw "deepl-popup.rc ProductVersion does not match $tagVersion"
           }
 
-      - name: Test
-        run: cargo test
+          $dispVer = if ($pat -eq "0") { "v$maj.$min" } else { "v$maj.$min.$pat" }
+          function Assert-IrUtf16([string]$path, [string]$sym, [string]$expected) {
+            $text = Get-Content -Raw -Path $path
+            if ($text -notmatch "$([regex]::Escape($sym))\s*=\s*[^[]+\[[^\]]+\]\s*\[([^\]]+)\]") {
+              throw "$sym not found in $path"
+            }
+            $codes = [regex]::Matches($Matches[1], 'i16\s+(-?\d+)') | ForEach-Object { [int]$_.Groups[1].Value }
+            if ($codes.Count -lt 2 -or $codes[-1] -ne 0) {
+              throw "$sym must be NUL-terminated in $path"
+            }
+            $decoded = -join ($codes[0..($codes.Count - 2)] | ForEach-Object { [char]$_ })
+            if ($decoded -cne $expected) {
+              throw "$sym in $path decoded to '$decoded', expected '$expected'"
+            }
+          }
+          Assert-IrUtf16 "ir/02_i18n_data.ll" "@s_dp_ver" $dispVer
+          Assert-IrUtf16 "ir/02_i18n_data.ll" "@s_dp_app_ver" "DeepL Popup $dispVer"
+          Assert-IrUtf16 "ir/02_i18n_data.ll" "@s_dp_tray_tip" "DeepL Popup $dispVer $([char]0x00B7) Ctrl+F9"
+          Assert-IrUtf16 "ir/05_platform_http.ll" "@w_ua" "DeepL-Popup/$tagVersion"
+          Write-Host "Release tag $tag matches deepl-popup.rc and IR version constants."
 
-      - name: Build
-        run: cargo build --release
+      - name: Ensure LLVM toolchain
+        shell: pwsh
+        run: |
+          $llvmBin = "C:\Program Files\LLVM\bin"
+          if ((Test-Path (Join-Path $llvmBin "clang.exe")) -and (Test-Path (Join-Path $llvmBin "lld-link.exe"))) {
+            Add-Content -Path $env:GITHUB_PATH -Value $llvmBin
+            $env:PATH = "$llvmBin;$env:PATH"
+          }
+          if (-not (Get-Command clang.exe -ErrorAction SilentlyContinue) -or -not (Get-Command lld-link.exe -ErrorAction SilentlyContinue)) {
+            choco install llvm --no-progress -y
+            if (Test-Path $llvmBin) {
+              Add-Content -Path $env:GITHUB_PATH -Value $llvmBin
+              $env:PATH = "$llvmBin;$env:PATH"
+            }
+          }
+          clang --version
+          lld-link --version
+
+      - name: Run tests
+        shell: pwsh
+        run: .\build.ps1 -Test
+
+      - name: Build release
+        shell: pwsh
+        run: .\build.ps1
 
       - name: Publish
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = '${{ github.ref_name }}'
+          $tag = $env:RELEASE_TAG
           $asset = "DeepL-Popup-$tag-x64.exe"
-          Copy-Item target/release/deepl-popup.exe $asset
+          Copy-Item build\deepl-popup.exe $asset
           $hash = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLower()
 
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) {
-            # A release written by hand keeps its notes; the file and its hash are replaced.
             gh release upload $tag $asset --clobber
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             $body = gh release view $tag --json body --jq .body | Out-String

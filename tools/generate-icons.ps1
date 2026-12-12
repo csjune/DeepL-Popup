@@ -1,10 +1,10 @@
-param(
+﻿param(
     [string]$AssetsDirectory = (Join-Path $PSScriptRoot '..\assets')
 )
 
 # Draws the "딮" icon in the Galmuri14 pixel font on a transparent background:
-# - icon-light.png / tray-light-<size>.png: dark glyph for light themes
-# - icon-dark.png / tray-dark-<size>.png: light glyph for dark themes
+# - tray-light.ico: dark glyph for light themes (multi-size 16..48)
+# - tray-dark.ico: light glyph for dark themes (multi-size 16..48)
 # - app.ico: dark glyph with a one-pixel light outline, readable on any background,
 #   because Windows cannot switch an executable's icon with the theme.
 # Galmuri14 (https://github.com/quiple/galmuri, SIL OFL 1.1) must be installed.
@@ -19,7 +19,7 @@ $GlyphPixelSize = 15
 $DarkGlyph = [System.Drawing.Color]::FromArgb(255, 15, 43, 70)
 $LightGlyph = [System.Drawing.Color]::FromArgb(255, 255, 255, 255)
 $Outline = [System.Drawing.Color]::FromArgb(255, 255, 255, 255)
-# Keep in sync with the tray icon choice in ui/app.slint.
+# Tray icon sizes matching Windows DPI scaling levels (100%..300%).
 $TraySizes = @(16, 20, 24, 32, 40, 48)
 
 # The glyph as rows of booleans, one per font pixel, trimmed to its bounds.
@@ -179,14 +179,6 @@ function Write-PngIconFile {
     }
 }
 
-function Save-Png {
-    param([object[]]$Layers, [int]$Size, [string]$Name)
-
-    $path = Join-Path $AssetsDirectory $Name
-    [System.IO.File]::WriteAllBytes("$path.new", (Get-IconPngBytes -Size $Size -Layers $Layers))
-    Move-Item -LiteralPath "$path.new" -Destination $path -Force
-}
-
 $glyphMask = Get-GlyphMask
 
 foreach ($variant in @(
@@ -194,12 +186,9 @@ foreach ($variant in @(
     @{ Suffix = 'dark'; Color = $LightGlyph }
 )) {
     $layers = @(@{ Mask = $glyphMask; Color = $variant.Color })
-    Save-Png -Layers $layers -Size 256 -Name "icon-$($variant.Suffix).png"
-    # Windows shows the tray icon at the image's own size and scales it poorly,
-    # so there is one per small-icon size (100% to 300% display scale).
-    foreach ($size in $TraySizes) {
-        Save-Png -Layers $layers -Size $size -Name "tray-$($variant.Suffix)-$size.png"
-    }
+    $trayIcoPath = Join-Path $AssetsDirectory "tray-$($variant.Suffix).ico"
+    Write-PngIconFile -Layers $layers -Sizes $TraySizes -Path "$trayIcoPath.new"
+    Move-Item -LiteralPath "$trayIcoPath.new" -Destination $trayIcoPath -Force
 }
 
 $icoPath = Join-Path $AssetsDirectory 'app.ico'
