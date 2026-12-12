@@ -1,4 +1,4 @@
-; 03_json_settings.ll -- UTF-8 JSON serializer & streaming parser (with \uXXXX
+; json_settings.ll -- UTF-8 JSON serializer & streaming parser (with \uXXXX
 ; surrogate pairs), atomic settings.json persistence + legacy migration, and
 ; Windows Credential Manager API key storage.
 

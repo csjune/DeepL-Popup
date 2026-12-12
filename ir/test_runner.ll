@@ -1,5 +1,5 @@
 ; test_runner.ll -- Standalone console test runner for DeepL-Popup LLVM IR.
-; Links against 01..08 .bc + deepl-popup.res (excluding 09_tray_main.bc).
+; Links against lml-pkg/std + ir/*.ll (excluding tray_main.ll) + deepl-popup.res.
 
 %struct.ByteBuf = type { ptr, i32, i32 }
 %struct.WorkArea = type { i32, i32, i32, i32, float }
@@ -94,7 +94,7 @@ declare dllimport ptr @LoadImageW(ptr, ptr, i32, i32, i32, i32)
 declare dllimport i32 @DestroyIcon(ptr)
 
 ; ============================================================================
-; Stubs for 09_tray_main.ll callbacks
+; Stubs for tray_main.ll callbacks
 ; ============================================================================
 
 define dso_local void @app_post_msg(i32 %k, i64 %w, i64 %l) { ret void }

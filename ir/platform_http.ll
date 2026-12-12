@@ -1,4 +1,4 @@
-; 05_platform_http.ll -- Windows platform integration (DPI, monitors, theme/uxtheme,
+; platform_http.ll -- Windows platform integration (DPI, monitors, theme/uxtheme,
 ; startup registry, global Ctrl+F9 hotkey, clipboard/SendInput capture & replace,
 ; working-set trim) and winhttp.dll DeepL API client + async workers.
 
@@ -27,7 +27,7 @@
 %struct.LanguagesJob = type { i64, i32, [256 x i8] } ; serial, use_free, api_key
 %struct.ReplaceJob = type { i64, ptr, ptr, %struct.PopupAnchor, ptr } ; serial, owner_hwnd, source_hwnd, anchor, text_w (heap copy)
 
-; Callback to tray host (defined in 09_tray_main.ll, stubbed in test_runner.ll)
+; Callback to tray host (defined in tray_main.ll, stubbed in test_runner.ll)
 declare void @app_post_msg(i32, i64, i64)
 
 ; Runtime, i18n & JSON imports

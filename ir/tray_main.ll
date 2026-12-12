@@ -1,4 +1,4 @@
-; 09_tray_main.ll -- System tray host (DeepLPopupTrayWindow, Shell_NotifyIconW,
+; tray_main.ll -- System tray host (DeepLPopupTrayWindow, Shell_NotifyIconW,
 ; TaskbarCreated recovery, dark/light localized context menu, idle memory trim),
 ; AppController orchestration, and WinMainCRTStartup.
 
@@ -13,7 +13,7 @@
 %struct.ReplaceEvent = type { %struct.PopupAnchor, [256 x i16] }
 %struct.LmlTray = type { ptr, i32, i32, i32, i32, ptr, [128 x i16] }
 
-; External globals from 02_i18n_data.ll and 04_state_placement.ll
+; External globals from i18n_data.ll and state_placement.ll
 @s_dp_tray_tip = external constant [27 x i16]
 @g_api_key = external global [256 x i8]
 @g_use_free_api = external global i32
@@ -175,7 +175,7 @@ declare i32 @lml_tray_register_taskbar_msg(ptr)
 @g_prev_key = internal global [256 x i8] zeroinitializer, align 1
 
 ; ============================================================================
-; Cross-thread Post Helper (called from 05_platform_http.ll)
+; Cross-thread Post Helper (called from platform_http.ll)
 ; ============================================================================
 
 define dso_local void @app_post_msg(i32 %kind, i64 %wp, i64 %lp) minsize optsize {
@@ -708,7 +708,7 @@ free_ev:
 }
 
 ; ============================================================================
-; UI Callbacks (invoked by 07_popup.ll and 08_settings.ll)
+; UI Callbacks (invoked by popup.ll and settings.ll)
 ; ============================================================================
 
 define dso_local void @app_on_popup_hide() minsize optsize {

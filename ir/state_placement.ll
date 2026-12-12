@@ -1,4 +1,4 @@
-; 04_state_placement.ll -- Pure domain state (AppState), target language
+; state_placement.ll -- Pure domain state (AppState), target language
 ; preparation/dedupe/sorting/fallback/search, translation cache, and
 ; window placement / menu fitting math.
 

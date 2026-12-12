@@ -1,4 +1,4 @@
-; 06_render.ll -- DeepL-Popup theme palette, spinner/grip, and Fluent widget
+; render.ll -- DeepL-Popup theme palette, spinner/grip, and Fluent widget
 ; renderers built on top of lml/gfx (SDF canvas, DIB, multi-DPI FontCache).
 
 %struct.Rect = type { i32, i32, i32, i32 }

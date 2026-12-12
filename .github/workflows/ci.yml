@@ -89,10 +89,10 @@ jobs:
           if ($lmlJson.version -cne $ver) {
             throw "lml.json version '$($lmlJson.version)' does not match deepl-popup.rc ($ver)"
           }
-          Assert-IrUtf16 "ir/02_i18n_data.ll" "@s_dp_ver" $dispVer
-          Assert-IrUtf16 "ir/02_i18n_data.ll" "@s_dp_app_ver" "DeepL Popup $dispVer"
-          Assert-IrUtf16 "ir/02_i18n_data.ll" "@s_dp_tray_tip" "DeepL Popup $dispVer $([char]0x00B7) Ctrl+F9"
-          Assert-IrUtf16 "ir/05_platform_http.ll" "@w_ua" "DeepL-Popup/$ver"
+          Assert-IrUtf16 "ir/i18n_data.ll" "@s_dp_ver" $dispVer
+          Assert-IrUtf16 "ir/i18n_data.ll" "@s_dp_app_ver" "DeepL Popup $dispVer"
+          Assert-IrUtf16 "ir/i18n_data.ll" "@s_dp_tray_tip" "DeepL Popup $dispVer $([char]0x00B7) Ctrl+F9"
+          Assert-IrUtf16 "ir/platform_http.ll" "@w_ua" "DeepL-Popup/$ver"
           Write-Host "Version metadata verified: $ver ($dispVer)"
 
       - name: Lint LLVM IR

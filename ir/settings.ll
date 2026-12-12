@@ -1,4 +1,4 @@
-; 08_settings.ll -- Settings window (DeepLPopupSettings).
+; settings.ll -- Settings window (DeepLPopupSettings).
 ; 430x482 DIP floating card with DWM rounded corners, themed password EDIT,
 ; Free/Pro segmented control, startup ToggleSwitch, Interface language SelectBox,
 ; validation/error banner, version label, and full keyboard/mouse navigation.
@@ -16,10 +16,10 @@
 ; 6: btn_cancel, 7: btn_save, 8: dropdown_box
 %struct.SettingsRects = type { [9 x %struct.RectF] }
 
-; External version string from 02_i18n_data.ll
+; External version string from i18n_data.ll
 @s_dp_app_ver = external constant [17 x i16]
 
-; Callbacks into 09_tray_main.ll (stubbed in test_runner.ll)
+; Callbacks into tray_main.ll (stubbed in test_runner.ll)
 declare void @app_on_settings_save(ptr, i32, i32, i32)
 declare void @app_on_settings_cancel()
 
@@ -1351,7 +1351,7 @@ def:
 }
 
 ; ============================================================================
-; Public API (called from 09_tray_main.ll)
+; Public API (called from tray_main.ll)
 ; ============================================================================
 
 define dso_local i32 @settings_win_init(ptr %hinst) minsize optsize {

@@ -35,9 +35,9 @@ lml test
 lml build
 ```
 
-English and Korean UI strings, messages, and 126 Korean language names are compiled into `ir/02_i18n_data.ll`. `tools\generate-icons.ps1` regenerates `assets\app.ico`, `assets\tray-light.ico`, and `assets\tray-dark.ico` and needs the [Galmuri14](https://github.com/quiple/galmuri) font installed.
+English and Korean UI strings, messages, and 126 Korean language names are compiled into `ir/i18n_data.ll`. `tools\generate-icons.ps1` regenerates `assets\app.ico`, `assets\tray-light.ico`, and `assets\tray-dark.ico` and needs the [Galmuri14](https://github.com/quiple/galmuri) font installed.
 
-GitHub Actions checks version metadata consistency, runs `lml lint` and `lml test`, builds the release binary, and verifies zero CRT DLL imports on every push. To release, update the version in `lml.json`, `deepl-popup.rc`, `ir/02_i18n_data.ll`, and `ir/05_platform_http.ll` and push a matching tag such as `v0.2.0`.
+GitHub Actions checks version metadata consistency, runs `lml lint` and `lml test`, builds the release binary, and verifies zero CRT DLL imports on every push. To release, update the version in `lml.json`, `deepl-popup.rc`, `ir/i18n_data.ll`, and `ir/platform_http.ll` and push a matching tag such as `v0.2.0`.
 
 ## License
 

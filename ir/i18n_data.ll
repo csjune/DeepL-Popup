@@ -1,4 +1,4 @@
-; 02_i18n_data.ll -- Interface language state, EN/KO UI & Message catalogs,
+; i18n_data.ll -- Interface language state, EN/KO UI & Message catalogs,
 ; 125 sorted KOREAN_NAMES entries with binary search, and 20 FALLBACK_LANGUAGES.
 
 %struct.CodeNamePair = type { ptr, ptr }

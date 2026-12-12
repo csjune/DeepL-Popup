@@ -1,6 +1,6 @@
-; 07_popup.ll -- Main translation popup window (DeepLPopupMain) and owned
+; popup.ll -- Main translation popup window (DeepLPopupMain) and owned
 ; floating language picker menu (DeepLPopupLangMenu).
-; Uses pure GDI/SDF rendering from 06_render.ll + themed native Win32 EDIT
+; Uses pure GDI/SDF rendering from render.ll + themed native Win32 EDIT
 ; controls for selectable result text and full Korean IME language search.
 
 %struct.Rect = type { i32, i32, i32, i32 }
@@ -21,11 +21,11 @@
 ; Virtual row in language picker: kind (0=header, 1=lang), index (0=sug/1=all or lang_idx)
 %struct.MenuRow = type { i32, i32 }
 
-; Shared state from 04_state_placement.ll
+; Shared state from state_placement.ll
 @g_languages = external global [256 x %struct.LangEntry]
 @g_language_count = external global i32
 
-; Callbacks into 09_tray_main.ll (stubbed in test_runner.ll)
+; Callbacks into tray_main.ll (stubbed in test_runner.ll)
 declare void @app_on_popup_hide()
 declare void @app_on_popup_settings()
 declare void @app_on_popup_language_selected(ptr)
@@ -2901,7 +2901,7 @@ def:
 }
 
 ; ============================================================================
-; Public API (called from 09_tray_main.ll)
+; Public API (called from tray_main.ll)
 ; ============================================================================
 
 define dso_local i32 @popup_init(ptr %hinst) minsize optsize {
