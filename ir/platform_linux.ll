@@ -28,6 +28,7 @@ declare ptr @lml_alloc_zero(i64)
 declare void @lml_free(ptr)
 declare void @lml_buf_init(ptr)
 declare void @lml_buf_free(ptr)
+declare i32 @lml_buf_push_u8(ptr, i8)
 declare i32 @lml_buf_push_bytes(ptr, ptr, i32)
 declare i32 @lml_buf_push_cstr(ptr, ptr)
 declare i32 @lml_buf_push_u32_dec(ptr, i32)
@@ -53,7 +54,7 @@ declare i64 @readlink(ptr, ptr, i64)
 declare i32 @socket(i32, i32, i32)
 declare i32 @bind(i32, ptr, i32)
 declare i32 @listen(i32, i32)
-declare i32 @accept(i32, ptr, ptr)
+declare i32 @accept4(i32, ptr, ptr, i32)
 declare i32 @connect(i32, ptr, i32)
 declare i32 @pipe(ptr)
 declare i32 @poll(ptr, i64, i32)
@@ -254,7 +255,6 @@ declare void @gtk_clipboard_store(ptr)
 @s_ns_appear = private unnamed_addr constant [27 x i8] c"org.freedesktop.appearance\00", align 1
 @s_k_scheme = private unnamed_addr constant [13 x i8] c"color-scheme\00", align 1
 @s_m_csess = private unnamed_addr constant [14 x i8] c"CreateSession\00", align 1
-@s_m_lshort = private unnamed_addr constant [14 x i8] c"ListShortcuts\00", align 1
 @s_m_bshort = private unnamed_addr constant [14 x i8] c"BindShortcuts\00", align 1
 @s_sig_resp = private unnamed_addr constant [9 x i8] c"Response\00", align 1
 @s_sig_act = private unnamed_addr constant [10 x i8] c"Activated\00", align 1
@@ -262,12 +262,10 @@ declare void @gtk_clipboard_store(ptr)
 @s_k_htok = private unnamed_addr constant [13 x i8] c"handle_token\00", align 1
 @s_k_stok = private unnamed_addr constant [21 x i8] c"session_handle_token\00", align 1
 @s_k_shnd = private unnamed_addr constant [15 x i8] c"session_handle\00", align 1
-@s_k_shorts = private unnamed_addr constant [10 x i8] c"shortcuts\00", align 1
 @s_k_desc = private unnamed_addr constant [12 x i8] c"description\00", align 1
 @s_k_ptrig = private unnamed_addr constant [18 x i8] c"preferred_trigger\00", align 1
 @s_v_tok_cs = private unnamed_addr constant [11 x i8] c"deepl_cs_1\00", align 1
 @s_v_tok_ss = private unnamed_addr constant [11 x i8] c"deepl_ss_1\00", align 1
-@s_v_tok_ls = private unnamed_addr constant [11 x i8] c"deepl_ls_1\00", align 1
 @s_v_tok_bs = private unnamed_addr constant [11 x i8] c"deepl_bs_1\00", align 1
 @s_v_sid = private unnamed_addr constant [15 x i8] c"translate_text\00", align 1
 @s_v_sdesc = private unnamed_addr constant [24 x i8] c"Translate selected text\00", align 1
@@ -317,7 +315,6 @@ declare void @gtk_clipboard_store(ptr)
 @g_gs_fire_tm = internal global i32 0, align 4
 @g_gs_cb = internal global ptr null, align 8
 @g_gs_cs_req = internal global [256 x i8] zeroinitializer, align 1
-@g_gs_ls_req = internal global [256 x i8] zeroinitializer, align 1
 @g_gs_sess = internal global [256 x i8] zeroinitializer, align 1
 
 ; RemoteDesktop session state
@@ -483,13 +480,28 @@ ret0:
 define internal i32 @on_ipc_readable(ptr %chan, i32 %cond, ptr %ud) minsize optsize {
 entry:
   %buf = alloca [64 x i8], align 1
+  %pfd = alloca %struct.PollFd, align 4
   %sfd = load i32, ptr @g_ipc_fd, align 4
   %ok_s = icmp sge i32 %sfd, 0
   br i1 %ok_s, label %acc, label %ret1
 acc:
-  %cfd = call i32 @accept(i32 %sfd, ptr null, ptr null)
+  ; SOCK_NONBLOCK(2048) | SOCK_CLOEXEC(524288) = 526336
+  %cfd = call i32 @accept4(i32 %sfd, ptr null, ptr null, i32 526336)
   %ok_c = icmp sge i32 %cfd, 0
-  br i1 %ok_c, label %rd, label %ret1
+  br i1 %ok_c, label %wait_rd, label %ret1
+wait_rd:
+  %pf_fd = getelementptr %struct.PollFd, ptr %pfd, i32 0, i32 0
+  %pf_ev = getelementptr %struct.PollFd, ptr %pfd, i32 0, i32 1
+  %pf_re = getelementptr %struct.PollFd, ptr %pfd, i32 0, i32 2
+  store i32 %cfd, ptr %pf_fd, align 4
+  store i16 1, ptr %pf_ev, align 2 ; POLLIN
+  store i16 0, ptr %pf_re, align 2
+  %pv = call i32 @poll(ptr %pfd, i64 1, i32 50)
+  %ready = icmp sgt i32 %pv, 0
+  br i1 %ready, label %rd, label %close_idle
+close_idle:
+  %cl0 = call i32 @close(i32 %cfd)
+  br label %ret1
 rd:
   %n = call i64 @read(i32 %cfd, ptr %buf, i64 63)
   %cl = call i32 @close(i32 %cfd)
@@ -618,6 +630,84 @@ ret0:
   ret i32 0
 }
 
+define internal void @mkdir_parents(ptr %path, i32 %mode) minsize optsize {
+entry:
+  br label %loop
+loop:
+  %i = phi i64 [ 1, %entry ], [ %i1, %next ]
+  %p = getelementptr i8, ptr %path, i64 %i
+  %c = load i8, ptr %p, align 1
+  %is_end = icmp eq i8 %c, 0
+  br i1 %is_end, label %final_mk, label %chk_sep
+chk_sep:
+  %is_sl = icmp eq i8 %c, 47 ; '/'
+  br i1 %is_sl, label %do_sub, label %next
+do_sub:
+  store i8 0, ptr %p, align 1
+  %m0 = call i32 @mkdir(ptr %path, i32 %mode)
+  store i8 47, ptr %p, align 1
+  br label %next
+next:
+  %i1 = add i64 %i, 1
+  br label %loop
+final_mk:
+  %m1 = call i32 @mkdir(ptr %path, i32 %mode)
+  ret void
+}
+
+; Escapes an executable path for a double-quoted Exec="..." argument per the
+; freedesktop Desktop Entry Specification (string-value + quoted-arg escaping).
+define internal i32 @push_desktop_exec_escaped(ptr %buf, ptr %exe) minsize optsize {
+entry:
+  br label %loop
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i1, %step ]
+  %p = getelementptr i8, ptr %exe, i64 %i
+  %c = load i8, ptr %p, align 1
+  %done = icmp eq i8 %c, 0
+  br i1 %done, label %ret1, label %chk_bs
+chk_bs:
+  %is_bs = icmp eq i8 %c, 92 ; '\'
+  br i1 %is_bs, label %emit_bs4, label %chk_q
+emit_bs4:
+  %e1 = call i32 @lml_buf_push_u8(ptr %buf, i8 92)
+  %e2 = call i32 @lml_buf_push_u8(ptr %buf, i8 92)
+  %e3 = call i32 @lml_buf_push_u8(ptr %buf, i8 92)
+  %e4 = call i32 @lml_buf_push_u8(ptr %buf, i8 92)
+  %ok12 = and i32 %e1, %e2
+  %ok34 = and i32 %e3, %e4
+  %ok_bs = and i32 %ok12, %ok34
+  br label %chk_ok
+chk_q:
+  %is_dq = icmp eq i8 %c, 34 ; '"'
+  %is_dl = icmp eq i8 %c, 36 ; '$'
+  %is_bt = icmp eq i8 %c, 96 ; '`'
+  %q1 = or i1 %is_dq, %is_dl
+  %need_esc = or i1 %q1, %is_bt
+  br i1 %need_esc, label %emit_esc, label %emit_raw
+emit_esc:
+  %s1 = call i32 @lml_buf_push_u8(ptr %buf, i8 92)
+  %s2 = call i32 @lml_buf_push_u8(ptr %buf, i8 92)
+  %s3 = call i32 @lml_buf_push_u8(ptr %buf, i8 %c)
+  %ok_s12 = and i32 %s1, %s2
+  %ok_es = and i32 %ok_s12, %s3
+  br label %chk_ok
+emit_raw:
+  %ok_rw = call i32 @lml_buf_push_u8(ptr %buf, i8 %c)
+  br label %chk_ok
+chk_ok:
+  %ok = phi i32 [ %ok_bs, %emit_bs4 ], [ %ok_es, %emit_esc ], [ %ok_rw, %emit_raw ]
+  %good = icmp ne i32 %ok, 0
+  br i1 %good, label %step, label %ret0
+step:
+  %i1 = add i64 %i, 1
+  br label %loop
+ret1:
+  ret i32 1
+ret0:
+  ret i32 0
+}
+
 define dso_local i32 @plat_startup_set_enabled(i32 %enable) minsize optsize {
 entry:
   %dir = alloca [1024 x i8], align 1
@@ -635,7 +725,7 @@ do_disable:
   %ul = call i32 @unlink(ptr %file)
   ret i32 1
 do_enable:
-  %mk = call i32 @mkdir(ptr %dir, i32 493) ; 0755
+  call void @mkdir_parents(ptr %dir, i32 493) ; 0755
   %n = call i64 @readlink(ptr @s_proc_exe, ptr %exe, i64 1023)
   %nok = icmp sgt i64 %n, 0
   br i1 %nok, label %write_d, label %ret0
@@ -645,8 +735,14 @@ write_d:
   call void @lml_buf_init(ptr %buf)
   %b1 = call i32 @lml_buf_push_cstr(ptr %buf, ptr @s_desktop_hdr)
   %b2 = call i32 @lml_buf_push_cstr(ptr %buf, ptr @s_desktop_exec)
-  %b3 = call i32 @lml_buf_push_cstr(ptr %buf, ptr %exe)
+  %b3 = call i32 @push_desktop_exec_escaped(ptr %buf, ptr %exe)
   %b4 = call i32 @lml_buf_push_cstr(ptr %buf, ptr @s_desktop_ftr)
+  %b12 = and i32 %b1, %b2
+  %b34 = and i32 %b3, %b4
+  %bok = and i32 %b12, %b34
+  %bgood = icmp ne i32 %bok, 0
+  br i1 %bgood, label %open_d, label %fail_buf
+open_d:
   ; O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC = 524865, mode 0644 (420)
   %fd = call i32 (ptr, i32, ...) @open(ptr %file, i32 524865, i32 420)
   %fok = icmp sge i32 %fd, 0
@@ -2035,7 +2131,18 @@ got_rd_sel:
   %had_prev = icmp ne ptr %prev_u8, null
   br i1 %had_prev, label %restore_prev, label %cleanup_offers
 restore_prev:
-  call void @write_klipper_u8(ptr %prev_u8)
+  %k_ok = call i32 @write_klipper_u8(ptr %prev_u8)
+  %k_has = icmp ne i32 %k_ok, 0
+  br i1 %k_has, label %restore_done, label %restore_gtk
+restore_gtk:
+  %cb_r = call ptr @gtk_clipboard_get(ptr inttoptr (i64 69 to ptr))
+  %hcb_r = icmp ne ptr %cb_r, null
+  br i1 %hcb_r, label %do_restore_gtk, label %restore_done
+do_restore_gtk:
+  call void @gtk_clipboard_set_text(ptr %cb_r, ptr %prev_u8, i32 -1)
+  call void @gtk_clipboard_store(ptr %cb_r)
+  br label %restore_done
+restore_done:
   call void @lml_free(ptr %prev_u8)
   br label %cleanup_offers
 
@@ -2051,7 +2158,7 @@ try_sel:
   br label %cleanup_offers
 
 cleanup_offers:
-  %res = phi ptr [ %w_prim, %try_prim ], [ %w_rd, %got_rd_sel ], [ %w_rd, %restore_prev ], [ null, %rd_timeout ], [ %w_sel, %try_sel ]
+  %res = phi ptr [ %w_prim, %try_prim ], [ %w_rd, %got_rd_sel ], [ %w_rd, %restore_done ], [ null, %rd_timeout ], [ %w_sel, %try_sel ]
   %cnt_p = getelementptr %struct.WlCapState, ptr %st, i32 0, i32 7
   %cnt = load i32, ptr %cnt_p, align 4
   br label %des_loop
@@ -2152,12 +2259,12 @@ ret_null:
   ret ptr null
 }
 
-define internal void @write_klipper_u8(ptr %u8) minsize optsize {
+define internal i32 @write_klipper_u8(ptr %u8) minsize optsize {
 entry:
   %tup_a = alloca [1 x ptr], align 8
   %conn = call ptr @g_bus_get_sync(i32 2, ptr null, ptr null)
   %hc = icmp ne ptr %conn, null
-  br i1 %hc, label %call_k, label %done
+  br i1 %hc, label %call_k, label %ret0
 call_k:
   %vs = call ptr @g_variant_new_string(ptr %u8)
   store ptr %vs, ptr %tup_a, align 8
@@ -2167,12 +2274,13 @@ call_k:
   br i1 %hr, label %unref_r, label %unref_c
 unref_r:
   call void @g_variant_unref(ptr %res)
-  br label %unref_c
+  call void @g_object_unref(ptr %conn)
+  ret i32 1
 unref_c:
   call void @g_object_unref(ptr %conn)
-  br label %done
-done:
-  ret void
+  br label %ret0
+ret0:
+  ret i32 0
 }
 
 define internal ptr @read_gtk_clip_to_utf16(i64 %atom_id) minsize optsize {
@@ -2267,7 +2375,7 @@ set_gtk:
   call void @gtk_clipboard_store(ptr %cb)
   br label %set_klip
 set_klip:
-  call void @write_klipper_u8(ptr %u8)
+  %kr = call i32 @write_klipper_u8(ptr %u8)
   call void @lml_free(ptr %u8)
   ret i32 1
 ret0:

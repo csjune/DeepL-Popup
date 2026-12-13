@@ -228,12 +228,19 @@ close_mv:
   %cl = call i32 @close(i32 %fd)
   %rn = call i32 @rename(ptr %tmp, ptr %path)
   %rok = icmp eq i32 %rn, 0
-  br i1 %rok, label %ret1, label %unlink_only
+  br i1 %rok, label %ret1, label %fail_rename
+fail_rename:
+  %ep_rn = call ptr @__errno_location()
+  %ev_rn = load i32, ptr %ep_rn, align 4
+  br label %unlink_only
 fail_unlink:
   %cl2 = call i32 @close(i32 %fd)
   br label %unlink_only
 unlink_only:
+  %saved_err = phi i32 [ %ev_rn, %fail_rename ], [ %ev, %fail_unlink ]
   %ul = call i32 @unlink(ptr %tmp)
+  %ep_fin = call ptr @__errno_location()
+  store i32 %saved_err, ptr %ep_fin, align 4
   br label %ret0
 ret1:
   ret i32 1
@@ -273,7 +280,6 @@ push:
   %too_big = icmp sgt i32 %cur, 4194304
   br i1 %too_big, label %abort_read, label %do_push
 do_push:
-  %d0 = getelementptr %struct.ByteBuf, ptr %buf, i32 0, i32 0
   %p1 = call i32 @lml_buf_push_bytes(ptr %buf, ptr %chunk, i32 %n32)
   %pok = icmp ne i32 %p1, 0
   br i1 %pok, label %rloop, label %abort_read
