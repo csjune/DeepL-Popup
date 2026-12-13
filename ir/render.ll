@@ -43,7 +43,7 @@ declare void @render_draw_glyph(ptr, i32, i32, i16, i32, i32, i32, i32, i32)
 ; Theme palette matching ui/theme.slint
 ; ============================================================================
 
-define internal void @theme_set(ptr %pal, i32 %idx, i32 %rgb, float %a) minsize optsize {
+define internal void @theme_set(ptr %pal, i32 %idx, i32 %rgb, float %a) minsize optsize nounwind {
   %i64 = zext i32 %idx to i64
   %cp = getelementptr %struct.Theme, ptr %pal, i64 0, i32 0, i64 %i64, i32 0
   %ap = getelementptr %struct.Theme, ptr %pal, i64 0, i32 0, i64 %i64, i32 1
@@ -52,21 +52,21 @@ define internal void @theme_set(ptr %pal, i32 %idx, i32 %rgb, float %a) minsize 
   ret void
 }
 
-define dso_local i32 @theme_rgb(ptr %pal, i32 %idx) minsize optsize {
+define dso_local i32 @theme_rgb(ptr %pal, i32 %idx) minsize optsize nounwind {
   %i64 = zext i32 %idx to i64
   %cp = getelementptr %struct.Theme, ptr %pal, i64 0, i32 0, i64 %i64, i32 0
   %v = load i32, ptr %cp, align 4
   ret i32 %v
 }
 
-define dso_local float @theme_a(ptr %pal, i32 %idx) minsize optsize {
+define dso_local float @theme_a(ptr %pal, i32 %idx) minsize optsize nounwind {
   %i64 = zext i32 %idx to i64
   %ap = getelementptr %struct.Theme, ptr %pal, i64 0, i32 0, i64 %i64, i32 1
   %v = load float, ptr %ap, align 4
   ret float %v
 }
 
-define dso_local void @theme_build(ptr %pal, i32 %dark) minsize optsize {
+define dso_local void @theme_build(ptr %pal, i32 %dark) minsize optsize nounwind {
 entry:
   ; Shared colors (both themes)
   call void @theme_set(ptr %pal, i32 14, i32 28873,    float 1.0) ; primary #0070c9
@@ -143,7 +143,7 @@ light_pal:
 
 
 ; 8-dot circular loading spinner (step advances 0..7 clockwise)
-define dso_local void @canvas_draw_spinner(ptr %c, float %cx, float %cy, float %radius, float %dot_r, i32 %step, i32 %rgb) minsize optsize {
+define dso_local void @canvas_draw_spinner(ptr %c, float %cx, float %cy, float %radius, float %dot_r, i32 %step, i32 %rgb) minsize optsize nounwind {
 entry:
   br label %loop
 loop:
@@ -171,7 +171,7 @@ done:
 }
 
 ; 6-dot resize grip matching ui/components.slint ResizeGrip (12x12 DIP)
-define dso_local void @canvas_draw_resize_grip(ptr %c, float %x, float %y, float %scale, i32 %rgb) minsize optsize {
+define dso_local void @canvas_draw_resize_grip(ptr %c, float %x, float %y, float %scale, i32 %rgb) minsize optsize nounwind {
 entry:
   %dot = fmul float 2.0, %scale
   br label %loop
@@ -197,7 +197,7 @@ done:
 }
 
 ; FocusRing: -2 DIP outset, 2 DIP stroke, 6 DIP radius, Theme.focus
-define dso_local void @render_draw_focus_ring(ptr %c, ptr %pal, float %l, float %t, float %r, float %b, float %scale) minsize optsize {
+define dso_local void @render_draw_focus_ring(ptr %c, ptr %pal, float %l, float %t, float %r, float %b, float %scale) minsize optsize nounwind {
   %out = fmul float 2.0, %scale
   %sw = fmul float 2.0, %scale
   %rad = fmul float 6.0, %scale
@@ -211,7 +211,7 @@ define dso_local void @render_draw_focus_ring(ptr %c, ptr %pal, float %l, float 
 }
 
 ; ActionButton (height 36 DIP, radius 4 DIP, optional leading glyph + semibold 14px label)
-define dso_local void @render_draw_action_button(ptr %dc, ptr %c, ptr %pal, float %scale, i32 %dpi, float %l, float %t, float %r, float %b, ptr %label_w, i16 %icon_cp, i32 %primary, i32 %enabled, i32 %hovered, i32 %pressed, i32 %focused) minsize optsize {
+define dso_local void @render_draw_action_button(ptr %dc, ptr %c, ptr %pal, float %scale, i32 %dpi, float %l, float %t, float %r, float %b, ptr %label_w, i16 %icon_cp, i32 %primary, i32 %enabled, i32 %hovered, i32 %pressed, i32 %focused) minsize optsize nounwind {
 entry:
   %tw = alloca i32, align 4
   %th = alloca i32, align 4
@@ -310,7 +310,7 @@ done:
 }
 
 ; IconButton (32x32 DIP ghost button with 16px glyph)
-define dso_local void @render_draw_icon_button(ptr %dc, ptr %c, ptr %pal, float %scale, i32 %dpi, float %l, float %t, float %r, float %b, i16 %icon_cp, i32 %hovered, i32 %pressed, i32 %focused) minsize optsize {
+define dso_local void @render_draw_icon_button(ptr %dc, ptr %c, ptr %pal, float %scale, i32 %dpi, float %l, float %t, float %r, float %b, i16 %icon_cp, i32 %hovered, i32 %pressed, i32 %focused) minsize optsize nounwind {
 entry:
   %rad = fmul float 4.0, %scale
   %is_prs = icmp ne i32 %pressed, 0
@@ -345,7 +345,7 @@ done:
 }
 
 ; Tooltip overlay measure & surface paint (matching ui/components.slint Tip + Ctrl + <key> KeyChips)
-define dso_local void @render_measure_tooltip(ptr %dc, float %scale, i32 %dpi, ptr %text_w, ptr %key_w, float %anchor_x, float %anchor_y, i32 %align_right, i32 %above, i32 %win_w, i32 %win_h, ptr %out_rect) minsize optsize {
+define dso_local void @render_measure_tooltip(ptr %dc, float %scale, i32 %dpi, ptr %text_w, ptr %key_w, float %anchor_x, float %anchor_y, i32 %align_right, i32 %above, i32 %win_w, i32 %win_h, ptr %out_rect) minsize optsize nounwind {
 entry:
   %tw = alloca i32, align 4
   %th = alloca i32, align 4
@@ -420,7 +420,7 @@ after_meas:
   ret void
 }
 
-define dso_local void @render_paint_tooltip_surface(ptr %dc, ptr %c, ptr %pal, float %scale, i32 %dpi, ptr %text_w, ptr %key_w, i32 %box_w, i32 %box_h) minsize optsize {
+define dso_local void @render_paint_tooltip_surface(ptr %dc, ptr %c, ptr %pal, float %scale, i32 %dpi, ptr %text_w, ptr %key_w, i32 %box_w, i32 %box_h) minsize optsize nounwind {
 entry:
   %tw = alloca i32, align 4
   %th = alloca i32, align 4
@@ -526,7 +526,7 @@ done:
 }
 
 ; Toast pill overlay measure & surface paint (matching ui/popup.slint notification overlay)
-define dso_local i32 @render_measure_toast(ptr %dc, float %scale, i32 %dpi, ptr %text_w, i32 %win_w, i32 %win_h, ptr %out_rect) minsize optsize {
+define dso_local i32 @render_measure_toast(ptr %dc, float %scale, i32 %dpi, ptr %text_w, i32 %win_w, i32 %win_h, ptr %out_rect) minsize optsize nounwind {
 entry:
   %tw = alloca i32, align 4
   %th = alloca i32, align 4
@@ -577,7 +577,7 @@ ret0:
   ret i32 0
 }
 
-define dso_local void @render_paint_toast_surface(ptr %dc, ptr %c, ptr %pal, float %scale, i32 %dpi, ptr %text_w, i32 %bw, i32 %bh) minsize optsize {
+define dso_local void @render_paint_toast_surface(ptr %dc, ptr %c, ptr %pal, float %scale, i32 %dpi, ptr %text_w, i32 %bw, i32 %bh) minsize optsize nounwind {
 entry:
   %bg = call i32 @theme_rgb(ptr %pal, i32 32)
   %fg = call i32 @theme_rgb(ptr %pal, i32 33)
@@ -594,7 +594,7 @@ entry:
 }
 
 ; ToggleSwitch (40x20 pill track + circle knob + 10px gap + label, matching ui/components.slint)
-define dso_local void @render_draw_toggle_switch(ptr %dc, ptr %c, ptr %pal, float %scale, i32 %dpi, float %l, float %t, float %r, float %b, ptr %label_w, i32 %checked, i32 %hovered, i32 %pressed, i32 %focused) minsize optsize {
+define dso_local void @render_draw_toggle_switch(ptr %dc, ptr %c, ptr %pal, float %scale, i32 %dpi, float %l, float %t, float %r, float %b, ptr %label_w, i32 %checked, i32 %hovered, i32 %pressed, i32 %focused) minsize optsize nounwind {
 entry:
   %tw = fmul float 4.000000e+01, %scale
   %th = fmul float 2.000000e+01, %scale

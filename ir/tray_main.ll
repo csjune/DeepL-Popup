@@ -178,7 +178,7 @@ declare i32 @lml_tray_register_taskbar_msg(ptr)
 ; Cross-thread Post Helper (called from platform_http.ll)
 ; ============================================================================
 
-define dso_local void @app_post_msg(i32 %kind, i64 %wp, i64 %lp) minsize optsize {
+define dso_local void @app_post_msg(i32 %kind, i64 %wp, i64 %lp) minsize optsize nounwind {
 entry:
   %h = load ptr, ptr @g_tray_hwnd, align 8
   %ok = icmp ne ptr %h, null
@@ -195,7 +195,7 @@ done:
 ; Tray Icon & Context Menu
 ; ============================================================================
 
-define internal void @tray_reload_icons(i32 %sz) minsize optsize {
+define internal void @tray_reload_icons(i32 %sz) minsize optsize nounwind {
 entry:
   %cur_sz = load i32, ptr @g_tray_icon_sz, align 4
   %same = icmp eq i32 %cur_sz, %sz
@@ -227,27 +227,27 @@ done:
   ret void
 }
 
-define internal void @tray_add() minsize optsize {
+define internal void @tray_add() minsize optsize nounwind {
 entry:
   %ico = load ptr, ptr @g_cur_tray_icon, align 8
   %r = call i32 @lml_tray_add(ptr @g_tray, ptr %ico, ptr @s_dp_tray_tip)
   ret void
 }
 
-define internal void @tray_modify() minsize optsize {
+define internal void @tray_modify() minsize optsize nounwind {
 entry:
   %ico = load ptr, ptr @g_cur_tray_icon, align 8
   %r = call i32 @lml_tray_set_icon(ptr @g_tray, ptr %ico)
   ret void
 }
 
-define internal void @tray_remove() minsize optsize {
+define internal void @tray_remove() minsize optsize nounwind {
 entry:
   %r = call i32 @lml_tray_remove(ptr @g_tray)
   ret void
 }
 
-define internal void @tray_show_menu() minsize optsize {
+define internal void @tray_show_menu() minsize optsize nounwind {
 entry:
   %pt = alloca %struct.Point, align 4
   %anc = alloca %struct.PopupAnchor, align 4
@@ -303,13 +303,13 @@ done:
 ; AppController Logic (exact parity with src/app.rs)
 ; ============================================================================
 
-define internal void @app_save_preferences_silent() minsize optsize {
+define internal void @app_save_preferences_silent() minsize optsize nounwind {
   call void @state_snapshot_preferences(ptr @g_prefs_cur)
   %ok = call i32 @settings_save_file(ptr @g_prefs_cur, ptr @g_scratch_err, i32 512)
   ret void
 }
 
-define internal void @app_schedule_trim_if_idle() minsize optsize {
+define internal void @app_schedule_trim_if_idle() minsize optsize nounwind {
 entry:
   %pv = call i32 @popup_is_visible()
   %sv = call i32 @settings_win_is_visible()
@@ -331,7 +331,7 @@ done:
   ret void
 }
 
-define internal void @app_apply_theme() minsize optsize {
+define internal void @app_apply_theme() minsize optsize nounwind {
 entry:
   %dark_tb = call i32 @plat_system_dark_mode()
   call void @plat_set_menu_dark_mode(i32 %dark_tb)
@@ -367,7 +367,7 @@ done:
   ret void
 }
 
-define internal void @app_show_popup(ptr %anchor) minsize optsize {
+define internal void @app_show_popup(ptr %anchor) minsize optsize nounwind {
   %m = call ptr @memcpy(ptr @g_last_anchor, ptr %anchor, i64 28)
   call void @app_apply_theme()
   call void @popup_show(ptr %anchor)
@@ -375,13 +375,13 @@ define internal void @app_show_popup(ptr %anchor) minsize optsize {
   ret void
 }
 
-define internal void @app_hide_popup() minsize optsize {
+define internal void @app_hide_popup() minsize optsize nounwind {
   call void @popup_hide()
   call void @app_schedule_trim_if_idle()
   ret void
 }
 
-define internal void @app_open_settings(ptr %anchor, ptr %msg_w) minsize optsize {
+define internal void @app_open_settings(ptr %anchor, ptr %msg_w) minsize optsize nounwind {
 entry:
   %has_m = icmp ne ptr %msg_w, null
   br i1 %has_m, label %use_m, label %chk_startup
@@ -403,13 +403,13 @@ show:
   ret void
 }
 
-define internal void @app_hide_settings() minsize optsize {
+define internal void @app_hide_settings() minsize optsize nounwind {
   call void @settings_win_hide()
   call void @app_schedule_trim_if_idle()
   ret void
 }
 
-define internal void @app_open_from_tray() minsize optsize {
+define internal void @app_open_from_tray() minsize optsize nounwind {
 entry:
   %anc = alloca %struct.PopupAnchor, align 4
   %src = load ptr, ptr @g_source_text_w, align 8
@@ -425,7 +425,7 @@ show:
   ret void
 }
 
-define internal void @app_begin_translation(i32 %allow_switch) minsize optsize {
+define internal void @app_begin_translation(i32 %allow_switch) minsize optsize nounwind {
 entry:
   %s0 = load i64, ptr @g_req_serial, align 8
   %serial = add i64 %s0, 1
@@ -470,7 +470,7 @@ start_worker:
   ret void
 }
 
-define internal void @app_refresh_target_languages() minsize optsize {
+define internal void @app_refresh_target_languages() minsize optsize nounwind {
 entry:
   %klen = call i32 @lml_str_len(ptr @g_api_key)
   %empty = icmp eq i32 %klen, 0
@@ -486,7 +486,7 @@ done:
   ret void
 }
 
-define internal void @app_handle_capture(ptr %ev) minsize optsize {
+define internal void @app_handle_capture(ptr %ev) minsize optsize nounwind {
 entry:
   %okp = getelementptr %struct.CaptureEvent, ptr %ev, i32 0, i32 0
   %txtp = getelementptr %struct.CaptureEvent, ptr %ev, i32 0, i32 1
@@ -533,7 +533,7 @@ cap_err:
   ret void
 }
 
-define internal void @app_handle_translate_done(i64 %serial, ptr %ev) minsize optsize {
+define internal void @app_handle_translate_done(i64 %serial, ptr %ev) minsize optsize nounwind {
 entry:
   %cur = load i64, ptr @g_req_serial, align 8
   %stale = icmp ne i64 %serial, %cur
@@ -663,7 +663,7 @@ err_inv:
   br label %drop_all
 }
 
-define internal void @app_handle_languages_done(i64 %serial, ptr %ev) minsize optsize {
+define internal void @app_handle_languages_done(i64 %serial, ptr %ev) minsize optsize nounwind {
 entry:
   %cur = load i64, ptr @g_langs_serial, align 8
   %stale = icmp ne i64 %serial, %cur
@@ -691,7 +691,7 @@ free_ev:
   ret void
 }
 
-define internal void @app_handle_replace_done(i64 %serial, ptr %ev) minsize optsize {
+define internal void @app_handle_replace_done(i64 %serial, ptr %ev) minsize optsize nounwind {
 entry:
   %cur = load i64, ptr @g_req_serial, align 8
   %stale = icmp ne i64 %serial, %cur
@@ -711,12 +711,12 @@ free_ev:
 ; UI Callbacks (invoked by popup.ll and settings.ll)
 ; ============================================================================
 
-define dso_local void @app_on_popup_hide() minsize optsize {
+define dso_local void @app_on_popup_hide() minsize optsize nounwind {
   call void @app_hide_popup()
   ret void
 }
 
-define dso_local void @app_on_popup_settings() minsize optsize {
+define dso_local void @app_on_popup_settings() minsize optsize nounwind {
   %anc = alloca %struct.PopupAnchor, align 4
   call void @app_hide_popup()
   call void @plat_current_anchor(ptr %anc)
@@ -724,7 +724,7 @@ define dso_local void @app_on_popup_settings() minsize optsize {
   ret void
 }
 
-define dso_local void @app_on_popup_language_selected(ptr %code_u8) minsize optsize {
+define dso_local void @app_on_popup_language_selected(ptr %code_u8) minsize optsize nounwind {
 entry:
   %lcnt = load i32, ptr @g_language_count, align 4
   %idx = call i32 @lang_find_index(ptr @g_languages, i32 %lcnt, ptr %code_u8)
@@ -746,7 +746,7 @@ done:
   ret void
 }
 
-define dso_local void @app_on_popup_copy() minsize optsize {
+define dso_local void @app_on_popup_copy() minsize optsize nounwind {
 entry:
   %txt = call ptr @state_get_translation()
   %has = icmp ne ptr %txt, null
@@ -763,7 +763,7 @@ done:
   ret void
 }
 
-define dso_local void @app_on_popup_replace() minsize optsize {
+define dso_local void @app_on_popup_replace() minsize optsize nounwind {
 entry:
   %txt = call ptr @state_get_translation()
   %src_w = load ptr, ptr @g_source_window, align 8
@@ -781,17 +781,17 @@ done:
   ret void
 }
 
-define dso_local void @app_on_popup_retry() minsize optsize {
+define dso_local void @app_on_popup_retry() minsize optsize nounwind {
   call void @app_begin_translation(i32 0)
   ret void
 }
 
-define dso_local void @app_on_settings_cancel() minsize optsize {
+define dso_local void @app_on_settings_cancel() minsize optsize nounwind {
   call void @app_hide_settings()
   ret void
 }
 
-define dso_local void @app_on_settings_save(ptr %api_key_u8, i32 %free_api, i32 %launch_startup, i32 %iface_idx) minsize optsize {
+define dso_local void @app_on_settings_save(ptr %api_key_u8, i32 %free_api, i32 %launch_startup, i32 %iface_idx) minsize optsize nounwind {
 entry:
   %lang = call i32 @i18n_current()
   %klen = call i32 @lml_str_len(ptr %api_key_u8)
@@ -917,7 +917,7 @@ done:
 ; Tray Host Window Procedure
 ; ============================================================================
 
-define internal i64 @tray_wnd_proc(ptr %hwnd, i32 %msg, i64 %wp, i64 %lp) minsize optsize {
+define internal i64 @tray_wnd_proc(ptr %hwnd, i32 %msg, i64 %wp, i64 %lp) minsize optsize nounwind {
 entry:
   %tbm = load i32, ptr @g_taskbar_msg, align 4
   %has_tbm = icmp ne i32 %tbm, 0
@@ -1014,7 +1014,7 @@ def:
 ; Zero-CRT Windows Entry Point
 ; ============================================================================
 
-define dso_local void @WinMainCRTStartup() minsize optsize {
+define dso_local void @WinMainCRTStartup() minsize optsize nounwind {
 entry:
   %wc = alloca [72 x i8], align 8
   %msg = alloca [48 x i8], align 8

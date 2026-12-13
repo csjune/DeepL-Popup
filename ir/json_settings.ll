@@ -93,7 +93,7 @@ declare i32 @lml_json_skip_value(ptr, i32)
 ; ============================================================================
 
 
-define dso_local i32 @json_build_translate_request(ptr %buf, ptr %text_utf8, i32 %text_len, ptr %target_code) minsize optsize {
+define dso_local i32 @json_build_translate_request(ptr %buf, ptr %text_utf8, i32 %text_len, ptr %target_code) minsize optsize nounwind {
 entry:
   %tlen = call i32 @lml_str_len(ptr %target_code)
   %a = call i32 @lml_buf_push_cstr(ptr %buf, ptr @s_req_p1)
@@ -113,7 +113,7 @@ entry:
 ; DeepL Response Parsers
 ; ============================================================================
 
-define dso_local i32 @json_parse_translate_response(ptr %json, i32 %len, ptr %out_text_buf, ptr %out_det, i32 %det_cap) minsize optsize {
+define dso_local i32 @json_parse_translate_response(ptr %json, i32 %len, ptr %out_text_buf, ptr %out_det, i32 %det_cap) minsize optsize nounwind {
 entry:
   %jc = alloca %struct.JsonCursor, align 8
   %key = alloca [64 x i8], align 1
@@ -234,7 +234,7 @@ fail:
   ret i32 0
 }
 
-define dso_local i32 @json_parse_languages_response(ptr %json, i32 %len, ptr %out_langs, i32 %max_langs) minsize optsize {
+define dso_local i32 @json_parse_languages_response(ptr %json, i32 %len, ptr %out_langs, i32 %max_langs) minsize optsize nounwind {
 entry:
   %jc = alloca %struct.JsonCursor, align 8
   %key = alloca [64 x i8], align 1
@@ -362,7 +362,7 @@ fail:
   ret i32 -1
 }
 
-define dso_local i32 @json_parse_error_message(ptr %json, i32 %len, ptr %out_u8, i32 %out_cap) minsize optsize {
+define dso_local i32 @json_parse_error_message(ptr %json, i32 %len, ptr %out_u8, i32 %out_cap) minsize optsize nounwind {
 entry:
   %jc = alloca %struct.JsonCursor, align 8
   %key = alloca [64 x i8], align 1
@@ -460,14 +460,14 @@ ret0:
 ; Preferences Parse / Migrate / Serialize / Atomic File I/O
 ; ============================================================================
 
-define dso_local void @prefs_init_default(ptr %prefs) minsize optsize {
+define dso_local void @prefs_init_default(ptr %prefs) minsize optsize nounwind {
   %z = call ptr @memset(ptr %prefs, i32 0, i64 53360)
   %p_free = getelementptr %struct.Preferences, ptr %prefs, i32 0, i32 0
   store i32 1, ptr %p_free, align 4
   ret void
 }
 
-define dso_local void @prefs_push_suggested_unique(ptr %prefs, ptr %code) minsize optsize {
+define dso_local void @prefs_push_suggested_unique(ptr %prefs, ptr %code) minsize optsize nounwind {
 entry:
   %tmp = alloca [16 x i8], align 1
   %n = call i32 @lml_str_copy(ptr %tmp, i32 16, ptr %code)
@@ -502,7 +502,7 @@ done:
   ret void
 }
 
-define dso_local i32 @settings_parse_json(ptr %json, i32 %len, ptr %prefs) minsize optsize {
+define dso_local i32 @settings_parse_json(ptr %json, i32 %len, ptr %prefs) minsize optsize nounwind {
 entry:
   %jc = alloca %struct.JsonCursor, align 8
   %key = alloca [64 x i8], align 1
@@ -826,7 +826,7 @@ fail:
   ret i32 0
 }
 
-define dso_local i32 @settings_serialize_json(ptr %prefs, ptr %out_buf) minsize optsize {
+define dso_local i32 @settings_serialize_json(ptr %prefs, ptr %out_buf) minsize optsize nounwind {
 entry:
   %p_free = getelementptr %struct.Preferences, ptr %prefs, i32 0, i32 0
   %free_v = load i32, ptr %p_free, align 4
@@ -918,7 +918,7 @@ iface:
 ; API Key Validation
 ; ============================================================================
 
-define dso_local i32 @settings_is_valid_api_key(ptr %utf8) minsize optsize {
+define dso_local i32 @settings_is_valid_api_key(ptr %utf8) minsize optsize nounwind {
 entry:
   %is_null = icmp eq ptr %utf8, null
   br i1 %is_null, label %ret0, label %chk0

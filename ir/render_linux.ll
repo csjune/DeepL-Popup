@@ -44,48 +44,48 @@ declare void @cairo_stroke(ptr)
 ; Frame & Resource Lifecycle (delegated to lml-ext/cairo)
 ; ============================================================================
 
-define dso_local ptr @render_get_font(i32 %font_id, i32 %dpi) minsize optsize {
+define dso_local ptr @render_get_font(i32 %font_id, i32 %dpi) minsize optsize nounwind {
 entry:
   ret ptr null
 }
 
-define dso_local ptr @render_begin_frame(i32 %w, i32 %h, i32 %dpi, ptr %out_canvas) minsize optsize {
+define dso_local ptr @render_begin_frame(i32 %w, i32 %h, i32 %dpi, ptr %out_canvas) minsize optsize nounwind {
 entry:
   %cr = call ptr @lml_cairo_surface_begin(ptr @g_render_surf, i32 %w, i32 %h, i32 %dpi, ptr %out_canvas)
   ret ptr %cr
 }
 
-define dso_local void @render_end_frame(ptr %dst_cr, i32 %w, i32 %h) minsize optsize {
+define dso_local void @render_end_frame(ptr %dst_cr, i32 %w, i32 %h) minsize optsize nounwind {
 entry:
   call void @lml_cairo_surface_blit(ptr @g_render_surf, ptr %dst_cr)
   ret void
 }
 
-define dso_local void @render_end_frame_rounded(ptr %dst_cr, i32 %w, i32 %h, double %rad, i32 %border_rgb) minsize optsize {
+define dso_local void @render_end_frame_rounded(ptr %dst_cr, i32 %w, i32 %h, double %rad, i32 %border_rgb) minsize optsize nounwind {
 entry:
   call void @lml_cairo_surface_blit_rounded(ptr @g_render_surf, ptr %dst_cr, i32 %w, i32 %h, double %rad, i32 %border_rgb)
   ret void
 }
 
-define dso_local void @render_blit_rounded_at(ptr %dst_cr, double %dx, double %dy, i32 %w, i32 %h, double %rad, i32 %has_border, i32 %border_rgb) minsize optsize {
+define dso_local void @render_blit_rounded_at(ptr %dst_cr, double %dx, double %dy, i32 %w, i32 %h, double %rad, i32 %has_border, i32 %border_rgb) minsize optsize nounwind {
 entry:
   call void @lml_cairo_surface_blit_rounded_at(ptr @g_render_surf, ptr %dst_cr, double %dx, double %dy, i32 %w, i32 %h, double %rad, i32 %has_border, i32 %border_rgb)
   ret void
 }
 
-define dso_local void @render_clip_push(ptr %cr, i32 %l, i32 %t, i32 %r, i32 %b) minsize optsize {
+define dso_local void @render_clip_push(ptr %cr, i32 %l, i32 %t, i32 %r, i32 %b) minsize optsize nounwind {
 entry:
   call void @lml_cairo_clip_push(ptr %cr, i32 %l, i32 %t, i32 %r, i32 %b)
   ret void
 }
 
-define dso_local void @render_clip_pop(ptr %cr) minsize optsize {
+define dso_local void @render_clip_pop(ptr %cr) minsize optsize nounwind {
 entry:
   call void @lml_cairo_clip_pop(ptr %cr)
   ret void
 }
 
-define dso_local void @render_destroy() minsize optsize {
+define dso_local void @render_destroy() minsize optsize nounwind {
 entry:
   call void @lml_cairo_surface_destroy(ptr @g_render_surf)
   call void @lml_cairo_shutdown()
@@ -96,7 +96,7 @@ entry:
 ; Font Mapping & Text Rendering (delegated to lml-ext/cairo)
 ; ============================================================================
 
-define internal double @font_px_size(i32 %font_id, i32 %dpi, ptr %out_weight) minsize optsize {
+define internal double @font_px_size(i32 %font_id, i32 %dpi, ptr %out_weight) minsize optsize nounwind {
 entry:
   %d_cl = call i32 @lml_iclamp(i32 %dpi, i32 96, i32 384)
   %dd = sitofp i32 %d_cl to double
@@ -124,7 +124,7 @@ f3:
   ret double %s3
 }
 
-define dso_local void @render_measure_text(ptr %cr_in, i32 %font_id, i32 %dpi, ptr %wstr, i32 %max_w, ptr %out_w, ptr %out_h) minsize optsize {
+define dso_local void @render_measure_text(ptr %cr_in, i32 %font_id, i32 %dpi, ptr %wstr, i32 %max_w, ptr %out_w, ptr %out_h) minsize optsize nounwind {
 entry:
   %wt = alloca i32, align 4
   %px = call double @font_px_size(i32 %font_id, i32 %dpi, ptr %wt)
@@ -133,7 +133,7 @@ entry:
   ret void
 }
 
-define dso_local void @render_draw_text(ptr %cr, i32 %font_id, i32 %dpi, ptr %wstr, i32 %l, i32 %t, i32 %r, i32 %b, i32 %rgb, i32 %flags) minsize optsize {
+define dso_local void @render_draw_text(ptr %cr, i32 %font_id, i32 %dpi, ptr %wstr, i32 %l, i32 %t, i32 %r, i32 %b, i32 %rgb, i32 %flags) minsize optsize nounwind {
 entry:
   %wt = alloca i32, align 4
   %px = call double @font_px_size(i32 %font_id, i32 %dpi, ptr %wt)
@@ -150,7 +150,7 @@ entry:
 ;   59563 (0xE8AB) Replace      59169 (0xE721) Search       59198 (0xE73E) Check
 ; ============================================================================
 
-define dso_local void @render_draw_glyph(ptr %cr, i32 %font_id, i32 %dpi, i16 %cp, i32 %l, i32 %t, i32 %r, i32 %b, i32 %rgb) minsize optsize {
+define dso_local void @render_draw_glyph(ptr %cr, i32 %font_id, i32 %dpi, i16 %cp, i32 %l, i32 %t, i32 %r, i32 %b, i32 %rgb) minsize optsize nounwind {
 entry:
   %ok0 = icmp ne ptr %cr, null
   %ok1 = icmp ne i16 %cp, 0
