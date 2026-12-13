@@ -3,31 +3,51 @@
   "packages": {
     "lml/core": {
       "spec": "github:lml-pkg/lml-std@main#core",
-      "commit": "8d8f03da462f8d38868fef93deb8d54de149efea"
+      "commit": "44ee1c360f088f8864d00c7fa6a11ee88844a346"
     },
     "lml/json": {
       "spec": "github:lml-pkg/lml-std@main#json",
-      "commit": "8d8f03da462f8d38868fef93deb8d54de149efea"
+      "commit": "44ee1c360f088f8864d00c7fa6a11ee88844a346"
     },
-    "lml/gfx": {
-      "spec": "github:lml-pkg/lml-std@main#gfx",
-      "commit": "8d8f03da462f8d38868fef93deb8d54de149efea"
-    },
-    "lml/win": {
-      "spec": "github:lml-pkg/lml-std@main#win",
-      "commit": "8d8f03da462f8d38868fef93deb8d54de149efea"
-    },
-    "lml/tray": {
-      "spec": "github:lml-pkg/lml-std@main#tray",
-      "commit": "8d8f03da462f8d38868fef93deb8d54de149efea"
+    "lml/fs": {
+      "spec": "github:lml-pkg/lml-std@main#fs",
+      "commit": "44ee1c360f088f8864d00c7fa6a11ee88844a346"
     },
     "lml/http": {
       "spec": "github:lml-pkg/lml-std@main#http",
-      "commit": "8d8f03da462f8d38868fef93deb8d54de149efea"
+      "commit": "44ee1c360f088f8864d00c7fa6a11ee88844a346"
+    },
+    "lml-ext/gfx": {
+      "spec": "github:lml-pkg/lml-ext@main#gfx",
+      "commit": "5a3b236546c19da0050f1006c8947128c9c37523"
+    },
+    "lml-ext/tray": {
+      "spec": "github:lml-pkg/lml-ext@main#tray",
+      "commit": "5a3b236546c19da0050f1006c8947128c9c37523"
+    },
+    "lml-ext/linux": {
+      "spec": "github:lml-pkg/lml-ext@main#linux",
+      "commit": "5a3b236546c19da0050f1006c8947128c9c37523"
+    },
+    "lml-ext/cairo": {
+      "spec": "github:lml-pkg/lml-ext@main#cairo",
+      "commit": "5a3b236546c19da0050f1006c8947128c9c37523"
+    },
+    "lml-ext/portal": {
+      "spec": "github:lml-pkg/lml-ext@main#portal",
+      "commit": "5a3b236546c19da0050f1006c8947128c9c37523"
+    },
+    "lml-ext/secret": {
+      "spec": "github:lml-pkg/lml-ext@main#secret",
+      "commit": "5a3b236546c19da0050f1006c8947128c9c37523"
+    },
+    "lml-ext/wayland": {
+      "spec": "github:lml-pkg/lml-ext@main#wayland",
+      "commit": "5a3b236546c19da0050f1006c8947128c9c37523"
     },
     "lml/test": {
       "spec": "github:lml-pkg/lml-std@main#test",
-      "commit": "8d8f03da462f8d38868fef93deb8d54de149efea"
+      "commit": "44ee1c360f088f8864d00c7fa6a11ee88844a346"
     }
   }
 }
