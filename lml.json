@@ -11,9 +11,10 @@
   "dependencies": {
     "lml/core": "github:lml-pkg/lml-std@main#core",
     "lml/json": "github:lml-pkg/lml-std@main#json",
-    "lml/gfx": "github:lml-pkg/lml-std@main#gfx",
-    "lml/tray": "github:lml-pkg/lml-std@main#tray",
-    "lml/http": "github:lml-pkg/lml-std@main#http"
+    "lml/fs": "github:lml-pkg/lml-std@main#fs",
+    "lml/http": "github:lml-pkg/lml-std@main#http",
+    "lml-ext/gfx": "github:lml-pkg/lml-ext@main#gfx",
+    "lml-ext/tray": "github:lml-pkg/lml-ext@main#tray"
   },
   "devDependencies": {
     "lml/test": "github:lml-pkg/lml-std@main#test"
@@ -49,7 +50,7 @@
         "winhttp.lib"
       ],
       "dependencies": {
-        "lml/win": "github:lml-pkg/lml-std@main#win"
+        "lml-ext/win": "github:lml-pkg/lml-ext@main#win"
       }
     },
     "linux": {
@@ -71,19 +72,20 @@
       "testExclude": [
         "ir/tray_main_linux.ll"
       ],
+      "dependencies": {
+        "lml-ext/linux": "github:lml-pkg/lml-ext@main#linux",
+        "lml-ext/cairo": "github:lml-pkg/lml-ext@main#cairo",
+        "lml-ext/portal": "github:lml-pkg/lml-ext@main#portal",
+        "lml-ext/secret": "github:lml-pkg/lml-ext@main#secret",
+        "lml-ext/wayland": "github:lml-pkg/lml-ext@main#wayland"
+      },
       "libs": [
         "-lgtk-3",
         "-lgdk-3",
-        "-lpangocairo-1.0",
-        "-lpango-1.0",
         "-lcairo",
         "-lgio-2.0",
         "-lgobject-2.0",
-        "-lglib-2.0",
-        "-lwayland-client",
-        "-lssl",
-        "-lcrypto",
-        "-lpthread"
+        "-lglib-2.0"
       ]
     }
   }

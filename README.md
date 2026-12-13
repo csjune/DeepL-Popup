@@ -36,7 +36,7 @@ The API key is stored in Windows Credential Manager, other settings in `%APPDATA
 
 ## Build
 
-Written in 100% pure LLVM IR using [`lml`](https://github.com/lml-pkg/lml) and [`lml-pkg/lml-std`](https://github.com/lml-pkg/lml-std).
+Written in 100% pure LLVM IR using [`lml`](https://github.com/lml-pkg/lml), [`lml-pkg/lml-std`](https://github.com/lml-pkg/lml-std), and [`lml-pkg/lml-ext`](https://github.com/lml-pkg/lml-ext).
 
 ### Windows (zero-CRT — standard OS DLLs only)
 **Requirements:** [`lml`](https://github.com/lml-pkg/lml), LLVM (`clang`, `lld-link`, `llvm-readobj`), and Windows 10/11 SDK (`rc.exe`, `.lib`s).
@@ -48,7 +48,7 @@ lml test
 lml build
 ```
 
-### Linux (GTK3 + Cairo/Pango + `lml/gfx` + OpenSSL 3 + `libwayland-client`)
+### Linux (GTK3 + `lml-ext` + `lml/http` OpenSSL 3)
 **Requirements:** [`lml`](https://github.com/lml-pkg/lml), `clang`, and development libraries for GTK3, Wayland client, and OpenSSL 3.
 
 ```sh
