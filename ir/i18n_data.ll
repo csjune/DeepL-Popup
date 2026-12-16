@@ -22,14 +22,14 @@ declare i32 @lml_wstr_from_u32(ptr, i32, i32)
 ; Current active UI language (0 = English, 1 = Korean)
 @g_i18n_lang = internal global i32 0, align 4
 
-define dso_local i32 @i18n_system_language() minsize optsize nounwind {
+define dso_local i32 @i18n_system_language() nounwind {
 entry:
   %r = call i32 @plat_system_is_korean()
   ret i32 %r
 }
 
 ; InterfaceLanguage: 0=Auto, 1=English, 2=Korean -> Language (0=EN, 1=KO)
-define dso_local i32 @i18n_resolve(i32 %iface) minsize optsize nounwind {
+define dso_local i32 @i18n_resolve(i32 %iface) nounwind {
 entry:
   switch i32 %iface, label %auto [ i32 1, label %en  i32 2, label %ko ]
 auto:
@@ -41,12 +41,12 @@ ko:
   ret i32 1
 }
 
-define dso_local i32 @i18n_current() minsize optsize nounwind {
+define dso_local i32 @i18n_current() nounwind {
   %v = load atomic i32, ptr @g_i18n_lang monotonic, align 4
   ret i32 %v
 }
 
-define dso_local void @i18n_set(i32 %lang) minsize optsize nounwind {
+define dso_local void @i18n_set(i32 %lang) nounwind {
   %norm = icmp ne i32 %lang, 0
   %v = zext i1 %norm to i32
   store atomic i32 %v, ptr @g_i18n_lang monotonic, align 4
@@ -121,7 +121,7 @@ define dso_local void @i18n_set(i32 %lang) minsize optsize nounwind {
 @g_ui_ko = private unnamed_addr constant [28 x ptr] [ptr @ui_ko_0, ptr @ui_ko_1, ptr @ui_ko_2, ptr @ui_ko_3, ptr @ui_ko_4, ptr @ui_ko_5, ptr @ui_ko_6, ptr @ui_ko_7, ptr @ui_ko_8, ptr @ui_ko_9, ptr @ui_ko_10, ptr @ui_ko_11, ptr @ui_ko_12, ptr @ui_ko_13, ptr @ui_ko_14, ptr @ui_ko_15, ptr @ui_ko_16, ptr @ui_ko_17, ptr @ui_ko_18, ptr @ui_ko_19, ptr @ui_ko_20, ptr @ui_ko_21, ptr @ui_ko_22, ptr @ui_ko_23, ptr @ui_ko_24, ptr @ui_ko_25, ptr @ui_ko_26, ptr @ui_ko_27], align 8
 @w_empty_str = private unnamed_addr constant [1 x i16] [i16 0], align 2
 
-define dso_local ptr @ui_str_w(i32 %id, i32 %lang) minsize optsize nounwind {
+define dso_local ptr @ui_str_w(i32 %id, i32 %lang) nounwind {
 entry:
   %oob = icmp uge i32 %id, 28
   br i1 %oob, label %empty, label %chk_lin
@@ -217,7 +217,7 @@ lookup:
 @g_msg_en = private unnamed_addr constant [29 x ptr] [ptr @msg_en_0, ptr @msg_en_1, ptr @msg_en_2, ptr @msg_en_3, ptr @msg_en_4, ptr @msg_en_5, ptr @msg_en_6, ptr @msg_en_7, ptr @msg_en_8, ptr @msg_en_9, ptr @msg_en_10, ptr @msg_en_11, ptr @msg_en_12, ptr @msg_en_13, ptr @msg_en_14, ptr @msg_en_15, ptr @msg_en_16, ptr @msg_en_17, ptr @msg_en_18, ptr @msg_en_19, ptr @msg_en_20, ptr @msg_en_21, ptr @msg_en_22, ptr @msg_en_23, ptr @msg_en_24, ptr @msg_en_25, ptr @msg_en_26, ptr @msg_en_27, ptr @msg_en_28], align 8
 @g_msg_ko = private unnamed_addr constant [29 x ptr] [ptr @msg_ko_0, ptr @msg_ko_1, ptr @msg_ko_2, ptr @msg_ko_3, ptr @msg_ko_4, ptr @msg_ko_5, ptr @msg_ko_6, ptr @msg_ko_7, ptr @msg_ko_8, ptr @msg_ko_9, ptr @msg_ko_10, ptr @msg_ko_11, ptr @msg_ko_12, ptr @msg_ko_13, ptr @msg_ko_14, ptr @msg_ko_15, ptr @msg_ko_16, ptr @msg_ko_17, ptr @msg_ko_18, ptr @msg_ko_19, ptr @msg_ko_20, ptr @msg_ko_21, ptr @msg_ko_22, ptr @msg_ko_23, ptr @msg_ko_24, ptr @msg_ko_25, ptr @msg_ko_26, ptr @msg_ko_27, ptr @msg_ko_28], align 8
 
-define dso_local ptr @msg_static_w(i32 %id, i32 %lang) minsize optsize nounwind {
+define dso_local ptr @msg_static_w(i32 %id, i32 %lang) nounwind {
 entry:
   %oob = icmp uge i32 %id, 29
   br i1 %oob, label %empty, label %lookup
@@ -265,7 +265,7 @@ lookup:
 @w_comma_http = private unnamed_addr constant [8 x i16] [i16 44, i16 32, i16 72, i16 84, i16 84, i16 80, i16 32, i16 0], align 2
 
 ; Formats any message ID (0..28 static, 30..41 parameterized) into `out_buf` (UTF-16).
-define dso_local i32 @msg_format_w(i32 %id, i32 %lang, ptr %arg1, ptr %arg2, i32 %status, ptr %out_buf, i32 %out_cap) minsize optsize nounwind {
+define dso_local i32 @msg_format_w(i32 %id, i32 %lang, ptr %arg1, ptr %arg2, i32 %status, ptr %out_buf, i32 %out_cap) nounwind {
 entry:
   %num = alloca [16 x i16], align 2
   %is_ko = icmp ne i32 %lang, 0
@@ -765,7 +765,7 @@ unknown:
 ], align 8
 @g_korean_names_count = dso_local constant i32 126, align 4
 
-define dso_local ptr @lang_korean_name_w(ptr %code_utf8) minsize optsize nounwind {
+define dso_local ptr @lang_korean_name_w(ptr %code_utf8) nounwind {
 entry:
   %is_null = icmp eq ptr %code_utf8, null
   br i1 %is_null, label %not_found, label %loop

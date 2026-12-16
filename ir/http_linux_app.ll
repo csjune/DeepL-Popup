@@ -60,13 +60,13 @@ declare i32 @pthread_detach(i64)
 @s_hdr_ct_json = private unnamed_addr constant [35 x i8] c"\0D\0AContent-Type: application/json\0D\0A\00", align 1
 @w_err_pfx_h = private unnamed_addr constant [7 x i16] [i16 69, i16 114, i16 114, i16 111, i16 114, i16 32, i16 0], align 2
 
-define dso_local void @http_shutdown() minsize optsize nounwind {
+define dso_local void @http_shutdown() nounwind {
 entry:
   call void @lml_http_session_close(ptr @g_http_sess)
   ret void
 }
 
-define internal void @fmt_err_num(i32 %code, ptr %out_w, i32 %cap) minsize optsize nounwind {
+define internal void @fmt_err_num(i32 %code, ptr %out_w, i32 %cap) nounwind {
 entry:
   %num = alloca [16 x i16], align 2
   %a = call i32 @lml_wstr_copy(ptr %out_w, i32 %cap, ptr @w_err_pfx_h)
@@ -75,7 +75,7 @@ entry:
   ret void
 }
 
-define internal i32 @deepl_http_req(i32 %use_free, i32 %is_post, ptr %path_u8, ptr %api_key_u8, ptr %req_body, i32 %req_len, i32 %recv_timeout_ms, ptr %out_body, ptr %out_status, ptr %out_err) minsize optsize nounwind {
+define internal i32 @deepl_http_req(i32 %use_free, i32 %is_post, ptr %path_u8, ptr %api_key_u8, ptr %req_body, i32 %req_len, i32 %recv_timeout_ms, ptr %out_body, ptr %out_status, ptr %out_err) nounwind {
 entry:
   %hdr = alloca [512 x i8], align 1
   %is_free = icmp ne i32 %use_free, 0
@@ -94,7 +94,7 @@ do_req:
 }
 
 ; Worker thread: Translate
-define internal ptr @translate_worker_proc(ptr %job) minsize optsize nounwind {
+define internal ptr @translate_worker_proc(ptr %job) nounwind {
 entry:
   %u8_len = alloca i32, align 4
   %req_buf = alloca %struct.ByteBuf, align 8
@@ -235,7 +235,7 @@ cleanup_no_ev:
   ret ptr null
 }
 
-define dso_local void @worker_start_translate(i64 %serial, ptr %source_w, ptr %target_code, ptr %api_key, i32 %use_free, i32 %allow_switch) minsize optsize nounwind {
+define dso_local void @worker_start_translate(i64 %serial, ptr %source_w, ptr %target_code, ptr %api_key, i32 %use_free, i32 %allow_switch) nounwind {
 entry:
   %tid = alloca i64, align 8
   %job = call ptr @lml_alloc_zero(i64 320)
@@ -281,7 +281,7 @@ done:
 }
 
 ; Worker thread: Fetch Target Languages
-define internal ptr @languages_worker_proc(ptr %job) minsize optsize nounwind {
+define internal ptr @languages_worker_proc(ptr %job) nounwind {
 entry:
   %resp_buf = alloca %struct.ByteBuf, align 8
   %status = alloca i32, align 4
@@ -340,7 +340,7 @@ cleanup:
   ret ptr null
 }
 
-define dso_local void @worker_start_languages(i64 %serial, ptr %api_key, i32 %use_free) minsize optsize nounwind {
+define dso_local void @worker_start_languages(i64 %serial, ptr %api_key, i32 %use_free) nounwind {
 entry:
   %tid = alloca i64, align 8
   %job = call ptr @lml_alloc_zero(i64 288)

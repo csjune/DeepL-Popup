@@ -55,7 +55,7 @@ declare i32 @settings_serialize_json(ptr, ptr)
 ; Path & Error Formatting Helpers
 ; ============================================================================
 
-define internal void @linux_config_dir(ptr %out_dir, i32 %cap) minsize optsize nounwind {
+define internal void @linux_config_dir(ptr %out_dir, i32 %cap) nounwind {
 entry:
   %ok = call i32 @lml_fs_user_config_dir(ptr %out_dir, i32 %cap)
   %has = icmp ne i32 %ok, 0
@@ -68,7 +68,7 @@ fallback:
   ret void
 }
 
-define internal void @format_errno_w(i32 %code, ptr %out_w, i32 %cap) minsize optsize nounwind {
+define internal void @format_errno_w(i32 %code, ptr %out_w, i32 %cap) nounwind {
 entry:
   %num = alloca [16 x i16], align 2
   %a = call i32 @lml_wstr_copy(ptr %out_w, i32 %cap, ptr @w_err_pfx)
@@ -81,7 +81,7 @@ entry:
 ; Settings JSON Load / Save
 ; ============================================================================
 
-define dso_local void @settings_load_file(ptr %prefs) minsize optsize nounwind {
+define dso_local void @settings_load_file(ptr %prefs) nounwind {
 entry:
   %dir = alloca [1024 x i8], align 1
   %file = alloca [1024 x i8], align 1
@@ -112,7 +112,7 @@ free_def:
   ret void
 }
 
-define dso_local i32 @settings_save_file(ptr %prefs, ptr %err_w, i32 %err_cap) minsize optsize nounwind {
+define dso_local i32 @settings_save_file(ptr %prefs, ptr %err_w, i32 %err_cap) nounwind {
 entry:
   %dir = alloca [1024 x i8], align 1
   %file = alloca [1024 x i8], align 1
@@ -167,7 +167,7 @@ fail:
 ; Public API Key Load / Save (Env -> Secret Service -> 0600 file fallback)
 ; ============================================================================
 
-define dso_local i32 @settings_load_api_key(ptr %out_u8, i32 %cap, ptr %err_w, i32 %err_cap) minsize optsize nounwind {
+define dso_local i32 @settings_load_api_key(ptr %out_u8, i32 %cap, ptr %err_w, i32 %err_cap) nounwind {
 entry:
   %dir = alloca [1024 x i8], align 1
   %file = alloca [1024 x i8], align 1
@@ -234,7 +234,7 @@ ret0:
   ret i32 0
 }
 
-define dso_local i32 @settings_save_api_key(ptr %utf8, ptr %err_w, i32 %err_cap) minsize optsize nounwind {
+define dso_local i32 @settings_save_api_key(ptr %utf8, ptr %err_w, i32 %err_cap) nounwind {
 entry:
   %trimmed = alloca [256 x i8], align 1
   %dir = alloca [1024 x i8], align 1

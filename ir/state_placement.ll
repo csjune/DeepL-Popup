@@ -65,7 +65,7 @@ declare void @prefs_init_default(ptr)
 ; Language Helpers
 ; ============================================================================
 
-define dso_local void @lang_family(ptr %code, ptr %out, i32 %cap) minsize optsize nounwind {
+define dso_local void @lang_family(ptr %code, ptr %out, i32 %cap) nounwind {
 entry:
   %bad = icmp sle i32 %cap, 0
   br i1 %bad, label %done, label %chk
@@ -103,7 +103,7 @@ done:
   ret void
 }
 
-define dso_local i32 @lang_same_family(ptr %left, ptr %right) minsize optsize nounwind {
+define dso_local i32 @lang_same_family(ptr %left, ptr %right) nounwind {
 entry:
   %fl = alloca [16 x i8], align 1
   %fr = alloca [16 x i8], align 1
@@ -119,7 +119,7 @@ ret0:
   ret i32 0
 }
 
-define dso_local void @lang_populate_display(ptr %entry_p, i32 %ui_lang) minsize optsize nounwind {
+define dso_local void @lang_populate_display(ptr %entry_p, i32 %ui_lang) nounwind {
 entry:
   %p_code = getelementptr %struct.LangEntry, ptr %entry_p, i32 0, i32 0
   %p_name = getelementptr %struct.LangEntry, ptr %entry_p, i32 0, i32 1
@@ -139,7 +139,7 @@ use_en:
   ret void
 }
 
-define dso_local i32 @lang_prepare(ptr %list, i32 %count, i32 %ui_lang) minsize optsize nounwind {
+define dso_local i32 @lang_prepare(ptr %list, i32 %count, i32 %ui_lang) nounwind {
 entry:
   %tmp = alloca %struct.LangEntry, align 2
   %empty = icmp sle i32 %count, 0
@@ -252,7 +252,7 @@ done:
   ret i32 %kept
 }
 
-define dso_local i32 @lang_find_index(ptr %list, i32 %count, ptr %code) minsize optsize nounwind {
+define dso_local i32 @lang_find_index(ptr %list, i32 %count, ptr %code) nounwind {
 entry:
   %bad = icmp sle i32 %count, 0
   br i1 %bad, label %not_found, label %loop
@@ -280,7 +280,7 @@ not_found:
 ; AppState Management
 ; ============================================================================
 
-define internal void @load_fallback_into_state(i32 %ui_lang) minsize optsize nounwind {
+define internal void @load_fallback_into_state(i32 %ui_lang) nounwind {
 entry:
   %n = load i32, ptr @g_fallback_langs_count, align 4
   br label %loop
@@ -307,7 +307,7 @@ prep:
   ret void
 }
 
-define internal void @canonicalize_append_if_known(ptr %dst, ptr %p_cnt, ptr %code) minsize optsize nounwind {
+define internal void @canonicalize_append_if_known(ptr %dst, ptr %p_cnt, ptr %code) nounwind {
 entry:
   %lcnt = load i32, ptr @g_language_count, align 4
   %idx = call i32 @lang_find_index(ptr @g_languages, i32 %lcnt, ptr %code)
@@ -343,7 +343,7 @@ done:
   ret void
 }
 
-define dso_local void @state_canonicalize_suggested() minsize optsize nounwind {
+define dso_local void @state_canonicalize_suggested() nounwind {
 entry:
   %tmp = alloca [6 x [16 x i8]], align 1
   %ncnt = alloca i32, align 4
@@ -383,7 +383,7 @@ commit:
   ret void
 }
 
-define dso_local void @state_init(ptr %api_key, ptr %prefs, ptr %anchor, i32 %ui_lang, ptr %startup_msg_w) minsize optsize nounwind {
+define dso_local void @state_init(ptr %api_key, ptr %prefs, ptr %anchor, i32 %ui_lang, ptr %startup_msg_w) nounwind {
 entry:
   call void @state_clear_source()
   %r0 = call i32 @lml_str_copy(ptr @g_api_key, i32 256, ptr %api_key)
@@ -424,7 +424,7 @@ after_langs:
   ret void
 }
 
-define dso_local void @state_set_language(i32 %ui_lang) minsize optsize nounwind {
+define dso_local void @state_set_language(i32 %ui_lang) nounwind {
   store i32 %ui_lang, ptr @g_ui_lang, align 4
   %cnt = load i32, ptr @g_language_count, align 4
   %kept = call i32 @lang_prepare(ptr @g_languages, i32 %cnt, i32 %ui_lang)
@@ -433,7 +433,7 @@ define dso_local void @state_set_language(i32 %ui_lang) minsize optsize nounwind
   ret void
 }
 
-define dso_local void @state_set_languages(ptr %langs, i32 %count) minsize optsize nounwind {
+define dso_local void @state_set_languages(ptr %langs, i32 %count) nounwind {
 entry:
   %valid = icmp sgt i32 %count, 0
   br i1 %valid, label %apply, label %done
@@ -454,7 +454,7 @@ done:
   ret void
 }
 
-define dso_local ptr @state_target_language() minsize optsize nounwind {
+define dso_local ptr @state_target_language() nounwind {
 entry:
   %lcnt = load i32, ptr @g_language_count, align 4
   %scnt = load i32, ptr @g_suggested_count, align 4
@@ -478,7 +478,7 @@ first:
   ret ptr @g_languages
 }
 
-define dso_local i32 @state_is_suggested(ptr %code) minsize optsize nounwind {
+define dso_local i32 @state_is_suggested(ptr %code) nounwind {
 entry:
   %scnt = load i32, ptr @g_suggested_count, align 4
   %empty = icmp sle i32 %scnt, 0
@@ -499,7 +499,7 @@ ret0:
   ret i32 0
 }
 
-define dso_local i32 @state_add_suggested(ptr %code) minsize optsize nounwind {
+define dso_local i32 @state_add_suggested(ptr %code) nounwind {
 entry:
   %tmp = alloca [6 x [16 x i8]], align 1
   %lcnt = load i32, ptr @g_language_count, align 4
@@ -543,7 +543,7 @@ ret0:
   ret i32 0
 }
 
-define dso_local ptr @state_fallback_target(ptr %source_lang) minsize optsize nounwind {
+define dso_local ptr @state_fallback_target(ptr %source_lang) nounwind {
 entry:
   %fam = alloca [16 x i8], align 1
   %target = call ptr @state_target_language()
@@ -619,7 +619,7 @@ ret_fb:
 ; Source & Translation Cache
 ; ============================================================================
 
-define dso_local void @state_clear_translations() minsize optsize nounwind {
+define dso_local void @state_clear_translations() nounwind {
 entry:
   %cnt = load i32, ptr @g_cache_count, align 4
   %has = icmp sgt i32 %cnt, 0
@@ -638,7 +638,7 @@ done:
   ret void
 }
 
-define dso_local void @state_set_source(ptr %text_w, ptr %source_hwnd) minsize optsize nounwind {
+define dso_local void @state_set_source(ptr %text_w, ptr %source_hwnd) nounwind {
   %old = load ptr, ptr @g_source_text_w, align 8
   call void @lml_free(ptr %old)
   store ptr %text_w, ptr @g_source_text_w, align 8
@@ -647,12 +647,12 @@ define dso_local void @state_set_source(ptr %text_w, ptr %source_hwnd) minsize o
   ret void
 }
 
-define dso_local void @state_clear_source() minsize optsize nounwind {
+define dso_local void @state_clear_source() nounwind {
   call void @state_set_source(ptr null, ptr null)
   ret void
 }
 
-define dso_local ptr @state_get_translation() minsize optsize nounwind {
+define dso_local ptr @state_get_translation() nounwind {
 entry:
   %target = call ptr @state_target_language()
   %t_code = getelementptr %struct.LangEntry, ptr %target, i32 0, i32 0
@@ -677,7 +677,7 @@ ret_null:
   ret ptr null
 }
 
-define dso_local void @state_store_translation(ptr %target_code, ptr %text_w) minsize optsize nounwind {
+define dso_local void @state_store_translation(ptr %target_code, ptr %text_w) nounwind {
 entry:
   %cnt = load i32, ptr @g_cache_count, align 4
   %has = icmp sgt i32 %cnt, 0
@@ -719,7 +719,7 @@ store_new:
   ret void
 }
 
-define dso_local void @state_snapshot_preferences(ptr %out_prefs) minsize optsize nounwind {
+define dso_local void @state_snapshot_preferences(ptr %out_prefs) nounwind {
   call void @prefs_init_default(ptr %out_prefs)
   %p_free = getelementptr %struct.Preferences, ptr %out_prefs, i32 0, i32 0
   %p_if = getelementptr %struct.Preferences, ptr %out_prefs, i32 0, i32 1
@@ -747,7 +747,7 @@ define dso_local void @state_snapshot_preferences(ptr %out_prefs) minsize optsiz
 ; Dropdown Language Search & Filtering
 ; ============================================================================
 
-define internal i32 @lang_match_pos(ptr %entry_p, ptr %query_w) minsize optsize nounwind {
+define internal i32 @lang_match_pos(ptr %entry_p, ptr %query_w) nounwind {
 entry:
   %en_w = alloca [64 x i16], align 2
   %qlen = call i32 @lml_wstr_len(ptr %query_w)
@@ -770,7 +770,7 @@ chk_en:
   ret i32 %epos
 }
 
-define internal void @sort_matches_by_pos(ptr %idxs, ptr %poss, i32 %cnt) minsize optsize nounwind {
+define internal void @sort_matches_by_pos(ptr %idxs, ptr %poss, i32 %cnt) nounwind {
 entry:
   %le1 = icmp sle i32 %cnt, 1
   br i1 %le1, label %done, label %outer
@@ -819,7 +819,7 @@ done:
   ret void
 }
 
-define dso_local void @state_filter_languages(ptr %query_w, ptr %out_rec_idxs, ptr %out_rec_cnt, ptr %out_all_idxs, ptr %out_all_cnt) minsize optsize nounwind {
+define dso_local void @state_filter_languages(ptr %query_w, ptr %out_rec_idxs, ptr %out_rec_cnt, ptr %out_all_idxs, ptr %out_all_cnt) nounwind {
 entry:
   %q = alloca [128 x i16], align 2
   %rec_pos = alloca [6 x i32], align 4
@@ -905,7 +905,7 @@ a_done:
 ; Window Placement & Menu Fit
 ; ============================================================================
 
-define dso_local i32 @place_shift_into(i32 %val, i32 %start, i32 %end, i32 %size) minsize optsize nounwind {
+define dso_local i32 @place_shift_into(i32 %val, i32 %start, i32 %end, i32 %size) nounwind {
 entry:
   %span = sub i32 %end, %start
   %too_small = icmp slt i32 %span, %size
@@ -918,7 +918,7 @@ clamp:
   ret i32 %r
 }
 
-define dso_local void @place_physical_size(ptr %area, float %log_w, float %log_h, ptr %out_w, ptr %out_h) minsize optsize nounwind {
+define dso_local void @place_physical_size(ptr %area, float %log_w, float %log_h, ptr %out_w, ptr %out_h) nounwind {
   %p_sc = getelementptr %struct.WorkArea, ptr %area, i32 0, i32 4
   %sc0 = load float, ptr %p_sc, align 4
   %sc = call float @lml_fmax(float %sc0, float 5.000000e-01)
@@ -931,7 +931,7 @@ define dso_local void @place_physical_size(ptr %area, float %log_w, float %log_h
   ret void
 }
 
-define dso_local void @place_popup(i32 %cx, i32 %cy, ptr %area, float %log_w, float %log_h, ptr %out_x, ptr %out_y, ptr %out_w, ptr %out_h) minsize optsize nounwind {
+define dso_local void @place_popup(i32 %cx, i32 %cy, ptr %area, float %log_w, float %log_h, ptr %out_x, ptr %out_y, ptr %out_w, ptr %out_h) nounwind {
   call void @place_physical_size(ptr %area, float %log_w, float %log_h, ptr %out_w, ptr %out_h)
   %w = load i32, ptr %out_w, align 4
   %h = load i32, ptr %out_h, align 4
@@ -950,7 +950,7 @@ define dso_local void @place_popup(i32 %cx, i32 %cy, ptr %area, float %log_w, fl
   ret void
 }
 
-define dso_local void @place_center(ptr %area, float %log_w, float %log_h, ptr %out_x, ptr %out_y, ptr %out_w, ptr %out_h) minsize optsize nounwind {
+define dso_local void @place_center(ptr %area, float %log_w, float %log_h, ptr %out_x, ptr %out_y, ptr %out_w, ptr %out_h) nounwind {
   call void @place_physical_size(ptr %area, float %log_w, float %log_h, ptr %out_w, ptr %out_h)
   %w = load i32, ptr %out_w, align 4
   %h = load i32, ptr %out_h, align 4

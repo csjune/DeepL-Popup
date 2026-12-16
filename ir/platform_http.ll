@@ -177,7 +177,7 @@ declare dllimport i32 @WinHttpCloseHandle(ptr)
 ; Single Instance, DPI, Monitor, Working Set (delegated to lml/win)
 ; ============================================================================
 
-define dso_local i32 @plat_single_instance_acquire() minsize optsize nounwind {
+define dso_local i32 @plat_single_instance_acquire() nounwind {
 entry:
   %r = call i32 @lml_single_instance_acquire(ptr @w_mutex_name, ptr @g_instance_mutex)
   %is_dup = icmp eq i32 %r, 0
@@ -185,13 +185,13 @@ entry:
   ret i32 %res
 }
 
-define dso_local void @plat_enable_dpi() minsize optsize nounwind {
+define dso_local void @plat_enable_dpi() nounwind {
 entry:
   call void @lml_enable_per_monitor_dpi()
   ret void
 }
 
-define dso_local i32 @plat_small_icon_size() minsize optsize nounwind {
+define dso_local i32 @plat_small_icon_size() nounwind {
 entry:
   %sm = alloca i32, align 4
   call void @lml_icon_sizes(ptr %sm, ptr null)
@@ -199,7 +199,7 @@ entry:
   ret i32 %sz
 }
 
-define dso_local void @plat_work_area_for_point(i32 %x, i32 %y, ptr %out_area) minsize optsize nounwind {
+define dso_local void @plat_work_area_for_point(i32 %x, i32 %y, ptr %out_area) nounwind {
 entry:
   %wa = alloca %struct.LmlWorkArea, align 4
   call void @lml_work_area_for_point(i32 %x, i32 %y, ptr %wa)
@@ -207,7 +207,7 @@ entry:
   ret void
 }
 
-define dso_local void @plat_current_anchor(ptr %out_anchor) minsize optsize nounwind {
+define dso_local void @plat_current_anchor(ptr %out_anchor) nounwind {
 entry:
   %pt = alloca %struct.Point, align 4
   store i32 0, ptr %pt, align 4
@@ -225,19 +225,19 @@ entry:
   ret void
 }
 
-define dso_local i32 @plat_key_is_down(i32 %vk) minsize optsize nounwind {
+define dso_local i32 @plat_key_is_down(i32 %vk) nounwind {
 entry:
   %r = call i32 @lml_key_is_down(i32 %vk)
   ret i32 %r
 }
 
-define dso_local i32 @plat_left_button_down() minsize optsize nounwind {
+define dso_local i32 @plat_left_button_down() nounwind {
 entry:
   %r = call i32 @lml_key_is_down(i32 1) ; VK_LBUTTON
   ret i32 %r
 }
 
-define dso_local i32 @plat_cursor_is_in_rect(i32 %l, i32 %t, i32 %r, i32 %b) minsize optsize nounwind {
+define dso_local i32 @plat_cursor_is_in_rect(i32 %l, i32 %t, i32 %r, i32 %b) nounwind {
 entry:
   %rc = alloca %struct.Rect, align 4
   %p0 = getelementptr %struct.Rect, ptr %rc, i64 0, i32 0
@@ -252,13 +252,13 @@ entry:
   ret i32 %res
 }
 
-define dso_local i32 @plat_bring_to_foreground(ptr %hwnd) minsize optsize nounwind {
+define dso_local i32 @plat_bring_to_foreground(ptr %hwnd) nounwind {
 entry:
   %r = call i32 @lml_bring_to_foreground(ptr %hwnd)
   ret i32 %r
 }
 
-define dso_local void @plat_trim_working_set() minsize optsize nounwind {
+define dso_local void @plat_trim_working_set() nounwind {
 entry:
   call void @lml_trim_working_set()
   ret void
@@ -268,25 +268,25 @@ entry:
 ; Theme Detection, uxtheme Dark Menu (lml/win) & Watcher Thread
 ; ============================================================================
 
-define dso_local i32 @plat_apps_dark_mode() minsize optsize nounwind {
+define dso_local i32 @plat_apps_dark_mode() nounwind {
 entry:
   %r = call i32 @lml_theme_apps_dark()
   ret i32 %r
 }
 
-define dso_local i32 @plat_system_dark_mode() minsize optsize nounwind {
+define dso_local i32 @plat_system_dark_mode() nounwind {
 entry:
   %r = call i32 @lml_theme_system_dark()
   ret i32 %r
 }
 
-define dso_local void @plat_set_menu_dark_mode(i32 %dark) minsize optsize nounwind {
+define dso_local void @plat_set_menu_dark_mode(i32 %dark) nounwind {
 entry:
   call void @lml_theme_set_menu_dark(i32 %dark)
   ret void
 }
 
-define internal i32 @theme_watcher_proc(ptr %param) minsize optsize nounwind {
+define internal i32 @theme_watcher_proc(ptr %param) nounwind {
 entry:
   %key = alloca ptr, align 8
   store ptr null, ptr %key, align 8
@@ -310,7 +310,7 @@ ret0:
   ret i32 0
 }
 
-define dso_local void @plat_watch_theme_changes() minsize optsize nounwind {
+define dso_local void @plat_watch_theme_changes() nounwind {
   %h = call ptr @CreateThread(ptr null, i64 0, ptr @theme_watcher_proc, ptr null, i32 0, ptr null)
   %ok = icmp ne ptr %h, null
   br i1 %ok, label %close_h, label %done
@@ -325,13 +325,13 @@ done:
 ; Launch at Windows Startup (delegated to lml/win)
 ; ============================================================================
 
-define dso_local i32 @plat_launch_at_startup() minsize optsize nounwind {
+define dso_local i32 @plat_launch_at_startup() nounwind {
 entry:
   %r = call i32 @lml_startup_is_enabled(ptr @w_startup_val)
   ret i32 %r
 }
 
-define dso_local i32 @plat_set_launch_at_startup(i32 %enabled, ptr %err_w, i32 %err_cap) minsize optsize nounwind {
+define dso_local i32 @plat_set_launch_at_startup(i32 %enabled, ptr %err_w, i32 %err_cap) nounwind {
 entry:
   %ok = call i32 @lml_startup_set_enabled(ptr @w_startup_val, i32 %enabled)
   %is_ok = icmp ne i32 %ok, 0
@@ -348,7 +348,7 @@ fail:
 ; Clipboard, SendInput, Selection Capture & Replace
 ; ============================================================================
 
-define internal void @fmt_err_num(i32 %code, ptr %out_w, i32 %cap) minsize optsize nounwind {
+define internal void @fmt_err_num(i32 %code, ptr %out_w, i32 %cap) nounwind {
   %num = alloca [16 x i16], align 2
   %a = call i32 @lml_wstr_copy(ptr %out_w, i32 %cap, ptr @w_err_pfx)
   %b = call i32 @lml_wstr_from_u32(ptr %num, i32 16, i32 %code)
@@ -356,7 +356,7 @@ define internal void @fmt_err_num(i32 %code, ptr %out_w, i32 %cap) minsize optsi
   ret void
 }
 
-define internal i32 @open_clipboard_retry(ptr %owner, ptr %err_w, i32 %err_cap) minsize optsize nounwind {
+define internal i32 @open_clipboard_retry(ptr %owner, ptr %err_w, i32 %err_cap) nounwind {
 entry:
   %code_w = alloca [32 x i16], align 2
   br label %loop
@@ -383,7 +383,7 @@ ret1:
 }
 
 ; Returns heap-allocated UTF-16 string if CF_UNICODETEXT present, or null (with *out_ok = 1 if empty/no text, 0 on error).
-define internal ptr @read_clipboard_text_w(ptr %out_ok) minsize optsize nounwind {
+define internal ptr @read_clipboard_text_w(ptr %out_ok) nounwind {
 entry:
   %dummy_err = alloca [16 x i16], align 2
   %op = call i32 @open_clipboard_retry(ptr null, ptr %dummy_err, i32 16)
@@ -443,7 +443,7 @@ err_ret:
   ret ptr null
 }
 
-define dso_local i32 @plat_copy_text(ptr %owner_hwnd, ptr %text_w, ptr %err_w, i32 %err_cap) minsize optsize nounwind {
+define dso_local i32 @plat_copy_text(ptr %owner_hwnd, ptr %text_w, ptr %err_w, i32 %err_cap) nounwind {
 entry:
   %code_w = alloca [32 x i16], align 2
   %valid = call i32 @IsWindow(ptr %owner_hwnd)
@@ -506,7 +506,7 @@ err_clip_le:
   ret i32 0
 }
 
-define internal void @fill_kbd_input(ptr %slot40, i16 %vk, i32 %flags) minsize optsize nounwind {
+define internal void @fill_kbd_input(ptr %slot40, i16 %vk, i32 %flags) nounwind {
   %z = call ptr @memset(ptr %slot40, i32 0, i64 40)
   store i32 1, ptr %slot40, align 4 ; INPUT_KEYBOARD = 1
   %p_vk = getelementptr i8, ptr %slot40, i64 8
@@ -516,7 +516,7 @@ define internal void @fill_kbd_input(ptr %slot40, i16 %vk, i32 %flags) minsize o
   ret void
 }
 
-define internal i32 @send_ctrl_shortcut(i16 %vk) minsize optsize nounwind {
+define internal i32 @send_ctrl_shortcut(i16 %vk) nounwind {
   %in = alloca [160 x i8], align 8 ; 4 x INPUT (40 bytes each)
   %s0 = getelementptr i8, ptr %in, i64 0
   %s1 = getelementptr i8, ptr %in, i64 40
@@ -532,7 +532,7 @@ define internal i32 @send_ctrl_shortcut(i16 %vk) minsize optsize nounwind {
   ret i32 %r
 }
 
-define internal i32 @send_single_key(i16 %vk) minsize optsize nounwind {
+define internal i32 @send_single_key(i16 %vk) nounwind {
   %in = alloca [80 x i8], align 8 ; 2 x INPUT
   %s0 = getelementptr i8, ptr %in, i64 0
   %s1 = getelementptr i8, ptr %in, i64 40
@@ -545,7 +545,7 @@ define internal i32 @send_single_key(i16 %vk) minsize optsize nounwind {
 }
 
 ; Normalizes \r\n -> \n and trims whitespace into heap-allocated UTF-16 buffer.
-define internal ptr @normalize_paste_str(ptr %src) minsize optsize nounwind {
+define internal ptr @normalize_paste_str(ptr %src) nounwind {
 entry:
   %len = call i32 @lml_wstr_len(ptr %src)
   %l1 = add i32 %len, 1
@@ -647,7 +647,7 @@ ret_null:
 }
 
 ; Exact parity with clipboard::paste_succeeded
-define dso_local i32 @plat_paste_succeeded(ptr %copied_w, ptr %pasted_w) minsize optsize nounwind {
+define dso_local i32 @plat_paste_succeeded(ptr %copied_w, ptr %pasted_w) nounwind {
 entry:
   %nc = call ptr @normalize_paste_str(ptr %copied_w)
   %np = call ptr @normalize_paste_str(ptr %pasted_w)
@@ -702,7 +702,7 @@ cleanup0:
   ret i32 0
 }
 
-define internal void @capture_selected_into(ptr %ev) minsize optsize nounwind {
+define internal void @capture_selected_into(ptr %ev) nounwind {
 entry:
   %read_ok = alloca i32, align 4
   %p_ok = getelementptr %struct.CaptureEvent, ptr %ev, i32 0, i32 0
@@ -808,7 +808,7 @@ ok:
 }
 
 ; Hotkey listener thread (Ctrl+F9, MOD_CONTROL|MOD_NOREPEAT=0x4002, VK_F9=0x78)
-define internal i32 @hotkey_thread_proc(ptr %param) minsize optsize nounwind {
+define internal i32 @hotkey_thread_proc(ptr %param) nounwind {
 entry:
   %msg = alloca [48 x i8], align 8
   %tid = call i32 @GetCurrentThreadId()
@@ -857,7 +857,7 @@ cleanup:
   ret i32 0
 }
 
-define dso_local i32 @plat_start_hotkey_listener(ptr %err_w, i32 %err_cap) minsize optsize nounwind {
+define dso_local i32 @plat_start_hotkey_listener(ptr %err_w, i32 %err_cap) nounwind {
 entry:
   %code_w = alloca [32 x i16], align 2
   store i32 0, ptr @g_hk_ok, align 4
@@ -903,7 +903,7 @@ err_reg:
   ret i32 0
 }
 
-define dso_local void @plat_stop_hotkey_listener() minsize optsize nounwind {
+define dso_local void @plat_stop_hotkey_listener() nounwind {
 entry:
   %thr = load ptr, ptr @g_hk_thread, align 8
   %has = icmp ne ptr %thr, null
@@ -919,7 +919,7 @@ done:
   ret void
 }
 
-define internal i32 @replace_selected_sync(ptr %owner_hwnd, ptr %source_hwnd, ptr %text_w, ptr %err_w, i32 %err_cap) minsize optsize nounwind {
+define internal i32 @replace_selected_sync(ptr %owner_hwnd, ptr %source_hwnd, ptr %text_w, ptr %err_w, i32 %err_cap) nounwind {
 entry:
   %read_ok = alloca i32, align 4
   %tlen = call i32 @lml_wstr_len(ptr %text_w)
@@ -987,7 +987,7 @@ ret0:
 ; DeepL WinHTTP Client (delegated to lml/http) + Async Worker Dispatchers
 ; ============================================================================
 
-define internal i32 @winhttp_request(i32 %use_free, i32 %is_post, ptr %path_w, ptr %api_key_u8, ptr %req_body, i32 %req_len, i32 %recv_timeout_ms, ptr %out_body, ptr %out_status, ptr %out_win_err) minsize optsize nounwind {
+define internal i32 @winhttp_request(i32 %use_free, i32 %is_post, ptr %path_w, ptr %api_key_u8, ptr %req_body, i32 %req_len, i32 %recv_timeout_ms, ptr %out_body, ptr %out_status, ptr %out_win_err) nounwind {
 entry:
   %hdr_w = alloca [384 x i16], align 2
   %key_w = alloca [256 x i16], align 2
@@ -1009,7 +1009,7 @@ do_req:
 }
 
 ; Worker thread: Translate
-define internal i32 @translate_worker_proc(ptr %job) minsize optsize nounwind {
+define internal i32 @translate_worker_proc(ptr %job) nounwind {
 entry:
   %u8_len = alloca i32, align 4
   %req_buf = alloca %struct.ByteBuf, align 8
@@ -1152,7 +1152,7 @@ cleanup_no_ev:
   ret i32 0
 }
 
-define dso_local void @worker_start_translate(i64 %serial, ptr %source_w, ptr %target_code, ptr %api_key, i32 %use_free, i32 %allow_switch) minsize optsize nounwind {
+define dso_local void @worker_start_translate(i64 %serial, ptr %source_w, ptr %target_code, ptr %api_key, i32 %use_free, i32 %allow_switch) nounwind {
 entry:
   %job = call ptr @lml_alloc_zero(i64 320)
   %ok = icmp ne ptr %job, null
@@ -1198,7 +1198,7 @@ done:
 }
 
 ; Worker thread: Fetch Target Languages
-define internal i32 @languages_worker_proc(ptr %job) minsize optsize nounwind {
+define internal i32 @languages_worker_proc(ptr %job) nounwind {
 entry:
   %resp_buf = alloca %struct.ByteBuf, align 8
   %status = alloca i32, align 4
@@ -1258,7 +1258,7 @@ cleanup:
   ret i32 0
 }
 
-define dso_local void @worker_start_languages(i64 %serial, ptr %api_key, i32 %use_free) minsize optsize nounwind {
+define dso_local void @worker_start_languages(i64 %serial, ptr %api_key, i32 %use_free) nounwind {
 entry:
   %job = call ptr @lml_alloc_zero(i64 288)
   %ok = icmp ne ptr %job, null
@@ -1284,7 +1284,7 @@ done:
 }
 
 ; Worker thread: Replace Selection
-define internal i32 @replace_worker_proc(ptr %job) minsize optsize nounwind {
+define internal i32 @replace_worker_proc(ptr %job) nounwind {
 entry:
   %err_w = alloca [256 x i16], align 2
   %p_ser = getelementptr %struct.ReplaceJob, ptr %job, i32 0, i32 0
@@ -1318,7 +1318,7 @@ cleanup:
   ret i32 0
 }
 
-define dso_local void @worker_start_replace(i64 %serial, ptr %owner_hwnd, ptr %source_hwnd, ptr %anchor, ptr %text_w) minsize optsize nounwind {
+define dso_local void @worker_start_replace(i64 %serial, ptr %owner_hwnd, ptr %source_hwnd, ptr %anchor, ptr %text_w) nounwind {
 entry:
   %job = call ptr @lml_alloc_zero(i64 96)
   %ok = icmp ne ptr %job, null
@@ -1359,7 +1359,7 @@ done:
   ret void
 }
 
-define dso_local i32 @plat_system_is_korean() minsize optsize nounwind {
+define dso_local i32 @plat_system_is_korean() nounwind {
 entry:
   %lid = call i16 @GetUserDefaultUILanguage()
   %prim = and i16 %lid, 1023 ; primary LANGID (low 10 bits)
@@ -1368,7 +1368,7 @@ entry:
   ret i32 %r
 }
 
-define dso_local i32 @plat_is_linux() minsize optsize nounwind {
+define dso_local i32 @plat_is_linux() nounwind {
 entry:
   ret i32 0
 }

@@ -216,7 +216,7 @@ declare dllimport i32 @SetLayeredWindowAttributes(ptr, i32, i8, i32)
 ; Helpers: DWM, Geometry, Hit Testing
 ; ============================================================================
 
-define internal void @apply_dwm_style(ptr %hwnd, i32 %dark) minsize optsize nounwind {
+define internal void @apply_dwm_style(ptr %hwnd, i32 %dark) nounwind {
 entry:
   %d = icmp ne i32 %dark, 0
   %brgb = select i1 %d, i32 4079166, i32 15066597 ; #3e3e3e vs #e5e5e5
@@ -224,14 +224,14 @@ entry:
   ret void
 }
 
-define internal float @scale_from_dpi(i32 %dpi) minsize optsize nounwind {
+define internal float @scale_from_dpi(i32 %dpi) nounwind {
   %d = call i32 @lml_iclamp(i32 %dpi, i32 96, i32 384)
   %df = sitofp i32 %d to float
   %s = fdiv float %df, 9.600000e+01
   ret float %s
 }
 
-define internal void @set_rectf(ptr %rf, float %l, float %t, float %r, float %b) minsize optsize nounwind {
+define internal void @set_rectf(ptr %rf, float %l, float %t, float %r, float %b) nounwind {
   %p0 = getelementptr %struct.RectF, ptr %rf, i64 0, i32 0
   %p1 = getelementptr %struct.RectF, ptr %rf, i64 0, i32 1
   %p2 = getelementptr %struct.RectF, ptr %rf, i64 0, i32 2
@@ -243,7 +243,7 @@ define internal void @set_rectf(ptr %rf, float %l, float %t, float %r, float %b)
   ret void
 }
 
-define internal i32 @pt_in_rectf(ptr %rf, float %x, float %y) minsize optsize nounwind {
+define internal i32 @pt_in_rectf(ptr %rf, float %x, float %y) nounwind {
   %p0 = getelementptr %struct.RectF, ptr %rf, i64 0, i32 0
   %p1 = getelementptr %struct.RectF, ptr %rf, i64 0, i32 1
   %p2 = getelementptr %struct.RectF, ptr %rf, i64 0, i32 2
@@ -263,7 +263,7 @@ define internal i32 @pt_in_rectf(ptr %rf, float %x, float %y) minsize optsize no
   ret i32 %res
 }
 
-define internal i32 @actions_enabled() minsize optsize nounwind {
+define internal i32 @actions_enabled() nounwind {
   %hr = load i32, ptr @g_has_result, align 4
   %ld = load i32, ptr @g_loading, align 4
   %ev = load i32, ptr @g_err_visible, align 4
@@ -276,7 +276,7 @@ define internal i32 @actions_enabled() minsize optsize nounwind {
   ret i32 %r
 }
 
-define internal void @invalidate_popup() minsize optsize nounwind {
+define internal void @invalidate_popup() nounwind {
 entry:
   %h = load ptr, ptr @g_popup_hwnd, align 8
   %ok = icmp ne ptr %h, null
@@ -288,7 +288,7 @@ done:
   ret void
 }
 
-define internal void @invalidate_menu() minsize optsize nounwind {
+define internal void @invalidate_menu() nounwind {
 entry:
   %h = load ptr, ptr @g_menu_hwnd, align 8
   %ok = icmp ne ptr %h, null
@@ -304,7 +304,7 @@ done:
 ; Popup Layout Calculation
 ; ============================================================================
 
-define internal void @popup_compute_layout(i32 %w, i32 %h, i32 %dpi) minsize optsize nounwind {
+define internal void @popup_compute_layout(i32 %w, i32 %h, i32 %dpi) nounwind {
 entry:
   %tw = alloca i32, align 4
   %th = alloca i32, align 4
@@ -487,12 +487,12 @@ grip:
   ret void
 }
 
-define internal void @popup_mark_layout_dirty() minsize optsize nounwind {
+define internal void @popup_mark_layout_dirty() nounwind {
   store i32 1, ptr @g_layout_dirty, align 4
   ret void
 }
 
-define internal void @popup_ensure_layout(i32 %w, i32 %h, i32 %dpi) minsize optsize nounwind {
+define internal void @popup_ensure_layout(i32 %w, i32 %h, i32 %dpi) nounwind {
 entry:
   %lang = call i32 @i18n_current()
   %dirty = load i32, ptr @g_layout_dirty, align 4
@@ -522,7 +522,7 @@ done:
   ret void
 }
 
-define internal void @popup_sync_layout_now() minsize optsize nounwind {
+define internal void @popup_sync_layout_now() nounwind {
 entry:
   %rc = alloca %struct.Rect, align 4
   %ph = load ptr, ptr @g_popup_hwnd, align 8
@@ -550,7 +550,7 @@ done:
 ; Click-Through Owned Overlays (Toast & Tooltip -- never clipped by result EDIT)
 ; ============================================================================
 
-define internal void @apply_overlay_dwm(ptr %hwnd, i32 %dark, i32 %is_tip) minsize optsize nounwind {
+define internal void @apply_overlay_dwm(ptr %hwnd, i32 %dark, i32 %is_tip) nounwind {
 entry:
   %vd = alloca i32, align 4
   %vr = alloca i32, align 4
@@ -580,7 +580,7 @@ done:
   ret void
 }
 
-define internal ptr @ensure_overlay_hwnd(ptr %slot_ptr) minsize optsize nounwind {
+define internal ptr @ensure_overlay_hwnd(ptr %slot_ptr) nounwind {
 entry:
   %cur = load ptr, ptr %slot_ptr, align 8
   %has = icmp ne ptr %cur, null
@@ -603,7 +603,7 @@ ret_null:
   ret ptr null
 }
 
-define internal i32 @tip_spec_for_id(i32 %hov, i32 %lang, float %s, ptr %out_txt, ptr %out_key, ptr %out_ax, ptr %out_ay, ptr %out_ar, ptr %out_ab) minsize optsize nounwind {
+define internal i32 @tip_spec_for_id(i32 %hov, i32 %lang, float %s, ptr %out_txt, ptr %out_key, ptr %out_ax, ptr %out_ay, ptr %out_ar, ptr %out_ab) nounwind {
 entry:
   %off8 = fmul float 8.0, %s
   switch i32 %hov, label %none [
@@ -664,7 +664,7 @@ none:
   ret i32 0
 }
 
-define internal void @overlay_paint(ptr %hwnd) minsize optsize nounwind {
+define internal void @overlay_paint(ptr %hwnd) nounwind {
 entry:
   %ps = alloca [72 x i8], align 8
   %rc = alloca %struct.Rect, align 4
@@ -717,7 +717,7 @@ finish:
   ret void
 }
 
-define internal i64 @overlay_wnd_proc(ptr %hwnd, i32 %msg, i64 %wp, i64 %lp) minsize optsize nounwind {
+define internal i64 @overlay_wnd_proc(ptr %hwnd, i32 %msg, i64 %wp, i64 %lp) nounwind {
 entry:
   switch i32 %msg, label %def [
     i32 15,  label %o_paint
@@ -739,7 +739,7 @@ def:
   ret i64 %dr
 }
 
-define internal void @popup_sync_toast_overlay() minsize optsize nounwind {
+define internal void @popup_sync_toast_overlay() nounwind {
 entry:
   %prc = alloca %struct.Rect, align 4
   %trc = alloca %struct.Rect, align 4
@@ -804,7 +804,7 @@ done:
   ret void
 }
 
-define internal void @popup_sync_tip_overlay() minsize optsize nounwind {
+define internal void @popup_sync_tip_overlay() nounwind {
 entry:
   %prc = alloca %struct.Rect, align 4
   %trc = alloca %struct.Rect, align 4
@@ -889,7 +889,7 @@ done:
   ret void
 }
 
-define internal void @sync_result_edit_bounds() minsize optsize nounwind {
+define internal void @sync_result_edit_bounds() nounwind {
 entry:
   %ed = load ptr, ptr @g_result_edit, align 8
   %has = icmp ne ptr %ed, null
@@ -943,7 +943,7 @@ done:
   ret void
 }
 
-define internal i32 @popup_hit_test(float %x, float %y) minsize optsize nounwind {
+define internal i32 @popup_hit_test(float %x, float %y) nounwind {
 entry:
   %r9 = getelementptr %struct.PopupRects, ptr @g_rects, i64 0, i32 0, i64 9
   %h9 = call i32 @pt_in_rectf(ptr %r9, float %x, float %y)
@@ -1012,7 +1012,7 @@ ret0:
   ret i32 0
 }
 
-define internal void @popup_activate_control(i32 %id) minsize optsize nounwind {
+define internal void @popup_activate_control(i32 %id) nounwind {
 entry:
   switch i32 %id, label %done [
     i32 1, label %do_settings
@@ -1061,7 +1061,7 @@ done:
   ret void
 }
 
-define internal void @popup_advance_focus(i32 %back) minsize optsize nounwind {
+define internal void @popup_advance_focus(i32 %back) nounwind {
 entry:
   %ids = alloca [6 x i32], align 4
   %ev = load i32, ptr @g_err_visible, align 4
@@ -1137,7 +1137,7 @@ apply:
 ; Popup Painting
 ; ============================================================================
 
-define internal void @popup_paint(ptr %hwnd) minsize optsize nounwind {
+define internal void @popup_paint(ptr %hwnd) nounwind {
 entry:
   %ps = alloca [72 x i8], align 8
   %rc = alloca %struct.Rect, align 4
@@ -1495,7 +1495,7 @@ finish:
 ; Subclassed Result EDIT Window Procedure
 ; ============================================================================
 
-define internal i64 @result_edit_proc(ptr %hwnd, i32 %msg, i64 %wp, i64 %lp) minsize optsize nounwind {
+define internal i64 @result_edit_proc(ptr %hwnd, i32 %msg, i64 %wp, i64 %lp) nounwind {
 entry:
   %sel_s = alloca i32, align 4
   %sel_e = alloca i32, align 4
@@ -1584,7 +1584,7 @@ orig:
 ; Main Popup Window Procedure
 ; ============================================================================
 
-define internal i32 @is_popup_family_hwnd(ptr %h) minsize optsize nounwind {
+define internal i32 @is_popup_family_hwnd(ptr %h) nounwind {
   %p = load ptr, ptr @g_popup_hwnd, align 8
   %e = load ptr, ptr @g_result_edit, align 8
   %m = load ptr, ptr @g_menu_hwnd, align 8
@@ -1602,7 +1602,7 @@ define internal i32 @is_popup_family_hwnd(ptr %h) minsize optsize nounwind {
   ret i32 %r
 }
 
-define internal i64 @popup_wnd_proc(ptr %hwnd, i32 %msg, i64 %wp, i64 %lp) minsize optsize nounwind {
+define internal i64 @popup_wnd_proc(ptr %hwnd, i32 %msg, i64 %wp, i64 %lp) nounwind {
 entry:
   %tme = alloca [24 x i8], align 8
   %rc = alloca %struct.Rect, align 4
@@ -2058,7 +2058,7 @@ def:
 ; Language Picker Floating Menu (DeepLPopupLangMenu)
 ; ============================================================================
 
-define internal void @menu_rebuild_rows() minsize optsize nounwind {
+define internal void @menu_rebuild_rows() nounwind {
 entry:
   call void @state_filter_languages(ptr @g_search_w, ptr @g_rec_idxs, ptr @g_rec_cnt, ptr @g_all_idxs, ptr @g_all_cnt)
   %rc = load i32, ptr @g_rec_cnt, align 4
@@ -2126,7 +2126,7 @@ done_rows:
   ret void
 }
 
-define internal float @menu_content_h_px(float %s) minsize optsize nounwind {
+define internal float @menu_content_h_px(float %s) nounwind {
   %rc = load i32, ptr @g_row_cnt, align 4
   %rcf = sitofp i32 %rc to float
   %rh = fmul float 3.200000e+01, %s
@@ -2136,7 +2136,7 @@ define internal float @menu_content_h_px(float %s) minsize optsize nounwind {
   ret float %tot
 }
 
-define internal void @menu_position_and_size() minsize optsize nounwind {
+define internal void @menu_position_and_size() nounwind {
 entry:
   %pt = alloca %struct.Point, align 4
   %wa = alloca %struct.WorkArea, align 4
@@ -2217,7 +2217,7 @@ entry:
   ret void
 }
 
-define internal void @menu_pick_row(i32 %row_idx) minsize optsize nounwind {
+define internal void @menu_pick_row(i32 %row_idx) nounwind {
 entry:
   %code_copy = alloca [16 x i8], align 1
   %rc = load i32, ptr @g_row_cnt, align 4
@@ -2244,7 +2244,7 @@ done:
   ret void
 }
 
-define internal void @menu_pick_focused_or_first() minsize optsize nounwind {
+define internal void @menu_pick_focused_or_first() nounwind {
 entry:
   %fr = load i32, ptr @g_menu_focus_row, align 4
   %has_f = icmp sge i32 %fr, 0
@@ -2275,7 +2275,7 @@ done:
   ret void
 }
 
-define internal void @menu_step_focus(i32 %delta) minsize optsize nounwind {
+define internal void @menu_step_focus(i32 %delta) nounwind {
 entry:
   %mrc = alloca %struct.Rect, align 4
   %rc = load i32, ptr @g_row_cnt, align 4
@@ -2340,7 +2340,7 @@ done:
 }
 
 ; Subclassed search EDIT: supports native Korean IME + placeholder + Esc/Enter/Up/Down
-define internal i64 @search_edit_proc(ptr %hwnd, i32 %msg, i64 %wp, i64 %lp) minsize optsize nounwind {
+define internal i64 @search_edit_proc(ptr %hwnd, i32 %msg, i64 %wp, i64 %lp) nounwind {
 entry:
   %rc = alloca %struct.Rect, align 4
   switch i32 %msg, label %orig [
@@ -2410,7 +2410,7 @@ orig:
   ret i64 %res
 }
 
-define internal void @menu_paint(ptr %hwnd) minsize optsize nounwind {
+define internal void @menu_paint(ptr %hwnd) nounwind {
 entry:
   %ps = alloca [72 x i8], align 8
   %rc = alloca %struct.Rect, align 4
@@ -2616,7 +2616,7 @@ finish:
   ret void
 }
 
-define internal i64 @menu_wnd_proc(ptr %hwnd, i32 %msg, i64 %wp, i64 %lp) minsize optsize nounwind {
+define internal i64 @menu_wnd_proc(ptr %hwnd, i32 %msg, i64 %wp, i64 %lp) nounwind {
 entry:
   %rc = alloca %struct.Rect, align 4
   %tme = alloca [24 x i8], align 8
@@ -2904,7 +2904,7 @@ def:
 ; Public API (called from tray_main.ll)
 ; ============================================================================
 
-define dso_local i32 @popup_init(ptr %hinst) minsize optsize nounwind {
+define dso_local i32 @popup_init(ptr %hinst) nounwind {
 entry:
   %wc = alloca [72 x i8], align 8
   store ptr %hinst, ptr @g_hinst, align 8
@@ -2995,17 +2995,17 @@ ret0:
   ret i32 0
 }
 
-define dso_local ptr @popup_hwnd() minsize optsize nounwind {
+define dso_local ptr @popup_hwnd() nounwind {
   %h = load ptr, ptr @g_popup_hwnd, align 8
   ret ptr %h
 }
 
-define dso_local i32 @popup_is_visible() minsize optsize nounwind {
+define dso_local i32 @popup_is_visible() nounwind {
   %v = load i32, ptr @g_visible, align 4
   ret i32 %v
 }
 
-define dso_local void @popup_set_dark_mode(i32 %dark) minsize optsize nounwind {
+define dso_local void @popup_set_dark_mode(i32 %dark) nounwind {
   store i32 %dark, ptr @g_dark_mode, align 4
   %ph = load ptr, ptr @g_popup_hwnd, align 8
   %mh = load ptr, ptr @g_menu_hwnd, align 8
@@ -3032,7 +3032,7 @@ done:
   ret void
 }
 
-define dso_local void @popup_refresh_languages() minsize optsize nounwind {
+define dso_local void @popup_refresh_languages() nounwind {
   %tgt = call ptr @state_target_language()
   %code_p = getelementptr %struct.LangEntry, ptr %tgt, i32 0, i32 0
   %disp_p = getelementptr %struct.LangEntry, ptr %tgt, i32 0, i32 2
@@ -3053,7 +3053,7 @@ inv_p:
   ret void
 }
 
-define dso_local void @popup_set_loading(i32 %loading) minsize optsize nounwind {
+define dso_local void @popup_set_loading(i32 %loading) nounwind {
 entry:
   %ph = load ptr, ptr @g_popup_hwnd, align 8
   store i32 %loading, ptr @g_loading, align 4
@@ -3079,7 +3079,7 @@ sync:
   ret void
 }
 
-define dso_local void @popup_set_result(ptr %text_w, i32 %has_res) minsize optsize nounwind {
+define dso_local void @popup_set_result(ptr %text_w, i32 %has_res) nounwind {
 entry:
   %old = load ptr, ptr @g_result_w, align 8
   call void @lml_free(ptr %old)
@@ -3120,7 +3120,7 @@ sync:
   ret void
 }
 
-define dso_local void @popup_set_error(ptr %title_w, ptr %msg_w, i32 %show_settings) minsize optsize nounwind {
+define dso_local void @popup_set_error(ptr %title_w, ptr %msg_w, i32 %show_settings) nounwind {
 entry:
   call void @popup_close_menu()
   %ph = load ptr, ptr @g_popup_hwnd, align 8
@@ -3140,7 +3140,7 @@ entry:
   ret void
 }
 
-define dso_local void @popup_clear_error() minsize optsize nounwind {
+define dso_local void @popup_clear_error() nounwind {
   store i32 0, ptr @g_err_visible, align 4
   call void @popup_mark_layout_dirty()
   call void @popup_sync_layout_now()
@@ -3149,7 +3149,7 @@ define dso_local void @popup_clear_error() minsize optsize nounwind {
   ret void
 }
 
-define dso_local void @popup_set_toast(ptr %msg_w) minsize optsize nounwind {
+define dso_local void @popup_set_toast(ptr %msg_w) nounwind {
 entry:
   %ph = load ptr, ptr @g_popup_hwnd, align 8
   %k3 = call i32 @KillTimer(ptr %ph, i64 3)
@@ -3170,7 +3170,7 @@ inv:
   ret void
 }
 
-define dso_local void @popup_open_menu() minsize optsize nounwind {
+define dso_local void @popup_open_menu() nounwind {
 entry:
   %mo = load i32, ptr @g_menu_open, align 4
   %ev = load i32, ptr @g_err_visible, align 4
@@ -3201,7 +3201,7 @@ done:
   ret void
 }
 
-define dso_local void @popup_close_menu() minsize optsize nounwind {
+define dso_local void @popup_close_menu() nounwind {
 entry:
   %mo = load i32, ptr @g_menu_open, align 4
   %is_mo = icmp ne i32 %mo, 0
@@ -3225,7 +3225,7 @@ done:
   ret void
 }
 
-define dso_local void @popup_show(ptr %anchor) minsize optsize nounwind {
+define dso_local void @popup_show(ptr %anchor) nounwind {
 entry:
   %x = alloca i32, align 4
   %y = alloca i32, align 4
@@ -3293,7 +3293,7 @@ done:
   ret void
 }
 
-define dso_local void @popup_hide() minsize optsize nounwind {
+define dso_local void @popup_hide() nounwind {
 entry:
   %ph = load ptr, ptr @g_popup_hwnd, align 8
   %has = icmp ne ptr %ph, null
@@ -3319,7 +3319,7 @@ done:
 }
 
 ; Clear HFONT references on child EDITs before @render_destroy deletes cached fonts
-define dso_local void @popup_detach_fonts() minsize optsize nounwind {
+define dso_local void @popup_detach_fonts() nounwind {
   %re = load ptr, ptr @g_result_edit, align 8
   %has_re = icmp ne ptr %re, null
   br i1 %has_re, label %d1, label %c2

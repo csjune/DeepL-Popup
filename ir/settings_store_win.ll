@@ -57,7 +57,7 @@ declare dllimport void @CredFree(ptr)
 @w_cred_user = private unnamed_addr constant [12 x i16] [i16 68, i16 101, i16 101, i16 112, i16 76, i16 32, i16 80, i16 111, i16 112, i16 117, i16 112, i16 0], align 2
 @w_err_code_pfx = private unnamed_addr constant [7 x i16] [i16 69, i16 114, i16 114, i16 111, i16 114, i16 32, i16 0], align 2
 
-define internal void @build_settings_paths(ptr %dir_w, i32 %dir_cap, ptr %file_w, i32 %file_cap) minsize optsize nounwind {
+define internal void @build_settings_paths(ptr %dir_w, i32 %dir_cap, ptr %file_w, i32 %file_cap) nounwind {
 entry:
   %n = call i32 @GetEnvironmentVariableW(ptr @w_appdata, ptr %dir_w, i32 %dir_cap)
   %gt0 = icmp ugt i32 %n, 0
@@ -75,7 +75,7 @@ fallback:
   ret void
 }
 
-define internal void @format_win32_err_code(i32 %code, ptr %out_w, i32 %cap) minsize optsize nounwind {
+define internal void @format_win32_err_code(i32 %code, ptr %out_w, i32 %cap) nounwind {
 entry:
   %num = alloca [16 x i16], align 2
   %a = call i32 @lml_wstr_copy(ptr %out_w, i32 %cap, ptr @w_err_code_pfx)
@@ -84,7 +84,7 @@ entry:
   ret void
 }
 
-define dso_local void @settings_load_file(ptr %prefs) minsize optsize nounwind {
+define dso_local void @settings_load_file(ptr %prefs) nounwind {
 entry:
   %dir_w = alloca [520 x i16], align 2
   %file_w = alloca [520 x i16], align 2
@@ -133,7 +133,7 @@ defaults:
   ret void
 }
 
-define dso_local i32 @settings_save_file(ptr %prefs, ptr %err_w, i32 %err_cap) minsize optsize nounwind {
+define dso_local i32 @settings_save_file(ptr %prefs, ptr %err_w, i32 %err_cap) nounwind {
 entry:
   %dir_w = alloca [520 x i16], align 2
   %file_w = alloca [520 x i16], align 2
@@ -214,7 +214,7 @@ fail:
   ret i32 0
 }
 
-define dso_local i32 @settings_load_api_key(ptr %out_u8, i32 %cap, ptr %err_w, i32 %err_cap) minsize optsize nounwind {
+define dso_local i32 @settings_load_api_key(ptr %out_u8, i32 %cap, ptr %err_w, i32 %err_cap) nounwind {
 entry:
   %env_w = alloca [256 x i16], align 2
   %cred_pp = alloca ptr, align 8
@@ -295,7 +295,7 @@ ret0:
   ret i32 0
 }
 
-define dso_local i32 @settings_save_api_key(ptr %utf8, ptr %err_w, i32 %err_cap) minsize optsize nounwind {
+define dso_local i32 @settings_save_api_key(ptr %utf8, ptr %err_w, i32 %err_cap) nounwind {
 entry:
   %trimmed = alloca [256 x i8], align 1
   %cred = alloca [80 x i8], align 8

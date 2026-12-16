@@ -124,12 +124,12 @@ declare void @gtk_clipboard_store(ptr)
 ; OS Identity & System Locale
 ; ============================================================================
 
-define dso_local i32 @plat_is_linux() minsize optsize nounwind {
+define dso_local i32 @plat_is_linux() nounwind {
 entry:
   ret i32 1
 }
 
-define internal i32 @env_starts_ko(ptr %name) minsize optsize nounwind {
+define internal i32 @env_starts_ko(ptr %name) nounwind {
 entry:
   %v = alloca [64 x i8], align 1
   %ok = call i32 @lml_fs_get_env(ptr %name, ptr %v, i32 64)
@@ -155,7 +155,7 @@ ret_neg:
   ret i32 -1
 }
 
-define dso_local i32 @plat_system_is_korean() minsize optsize nounwind {
+define dso_local i32 @plat_system_is_korean() nounwind {
 entry:
   %r1 = call i32 @env_starts_ko(ptr @s_lc_all)
   %h1 = icmp sge i32 %r1, 0
@@ -179,7 +179,7 @@ try3:
 ; 32x32 "딮" Tray Icon Pixel Generator (ARGB32 Big-Endian for SNI)
 ; ============================================================================
 
-define dso_local void @plat_build_tray_icon_argb_be(i32 %dark, ptr %out_4096) minsize optsize nounwind {
+define dso_local void @plat_build_tray_icon_argb_be(i32 %dark, ptr %out_4096) nounwind {
 entry:
   %is_d = icmp ne i32 %dark, 0
   ; Dark panel -> white glyph (#FFFFFF); Light panel -> DeepL navy (#0F2B46)
@@ -215,13 +215,13 @@ done:
 ; Single-Instance & CLI Unix Socket IPC (delegated to lml-ext/linux)
 ; ============================================================================
 
-define dso_local i32 @plat_ipc_try_send(ptr %cmd_u8) minsize optsize nounwind {
+define dso_local i32 @plat_ipc_try_send(ptr %cmd_u8) nounwind {
 entry:
   %r = call i32 @lml_linux_ipc_try_send(ptr @s_app_id, ptr %cmd_u8)
   ret i32 %r
 }
 
-define internal i32 @on_ipc_readable(ptr %chan, i32 %cond, ptr %ud) minsize optsize nounwind {
+define internal i32 @on_ipc_readable(ptr %chan, i32 %cond, ptr %ud) nounwind {
 entry:
   %buf = alloca [64 x i8], align 1
   %sfd = load i32, ptr @g_ipc_fd, align 4
@@ -242,7 +242,7 @@ ret1:
   ret i32 1
 }
 
-define dso_local i32 @plat_ipc_start_server(ptr %on_cmd_cb) minsize optsize nounwind {
+define dso_local i32 @plat_ipc_start_server(ptr %on_cmd_cb) nounwind {
 entry:
   store ptr %on_cmd_cb, ptr @g_ipc_cb, align 8
   %fd = call i32 @lml_linux_ipc_listen(ptr @s_app_id, ptr @g_ipc_path, i32 108)
@@ -259,7 +259,7 @@ ret0:
   ret i32 0
 }
 
-define dso_local void @plat_ipc_stop_server() minsize optsize nounwind {
+define dso_local void @plat_ipc_stop_server() nounwind {
 entry:
   %wid = load i32, ptr @g_ipc_watch, align 4
   %hw = icmp ne i32 %wid, 0
@@ -284,13 +284,13 @@ done:
 ; XDG Autostart (delegated to lml-ext/linux)
 ; ============================================================================
 
-define dso_local i32 @plat_startup_is_enabled() minsize optsize nounwind {
+define dso_local i32 @plat_startup_is_enabled() nounwind {
 entry:
   %r = call i32 @lml_linux_startup_is_enabled(ptr @s_app_id)
   ret i32 %r
 }
 
-define dso_local i32 @plat_startup_set_enabled(i32 %enable) minsize optsize nounwind {
+define dso_local i32 @plat_startup_set_enabled(i32 %enable) nounwind {
 entry:
   %r = call i32 @lml_linux_startup_set_enabled(ptr @s_app_id, ptr @s_app_name, i32 %enable)
   ret i32 %r
@@ -300,13 +300,13 @@ entry:
 ; Portals: Settings / GlobalShortcuts / RemoteDesktop v2 (via lml-ext/portal)
 ; ============================================================================
 
-define dso_local i32 @plat_is_apps_dark() minsize optsize nounwind {
+define dso_local i32 @plat_is_apps_dark() nounwind {
 entry:
   %r = call i32 @lml_portal_color_scheme_dark()
   ret i32 %r
 }
 
-define internal void @on_portal_theme_trampoline(i32 %dark, ptr %ud) minsize optsize nounwind {
+define internal void @on_portal_theme_trampoline(i32 %dark, ptr %ud) nounwind {
 entry:
   %cb = load ptr, ptr @g_theme_cb, align 8
   %hc = icmp ne ptr %cb, null
@@ -318,14 +318,14 @@ done:
   ret void
 }
 
-define dso_local void @plat_start_theme_watch(ptr %cb) minsize optsize nounwind {
+define dso_local void @plat_start_theme_watch(ptr %cb) nounwind {
 entry:
   store ptr %cb, ptr @g_theme_cb, align 8
   call void @lml_portal_watch_color_scheme(ptr @on_portal_theme_trampoline, ptr null)
   ret void
 }
 
-define internal void @on_portal_shortcut_trampoline(ptr %ud) minsize optsize nounwind {
+define internal void @on_portal_shortcut_trampoline(ptr %ud) nounwind {
 entry:
   %cb = load ptr, ptr @g_gs_cb, align 8
   %hc = icmp ne ptr %cb, null
@@ -337,14 +337,14 @@ done:
   ret void
 }
 
-define dso_local void @plat_start_global_shortcuts(ptr %cb) minsize optsize nounwind {
+define dso_local void @plat_start_global_shortcuts(ptr %cb) nounwind {
 entry:
   store ptr %cb, ptr @g_gs_cb, align 8
   call void @lml_portal_shortcuts_start(ptr @s_gs_id, ptr @s_gs_desc, ptr @s_gs_trig, ptr @on_portal_shortcut_trampoline, ptr null)
   ret void
 }
 
-define internal i32 @build_rd_token_paths(ptr %dir, i32 %dcap, ptr %file, i32 %fcap) minsize optsize nounwind {
+define internal i32 @build_rd_token_paths(ptr %dir, i32 %dcap, ptr %file, i32 %fcap) nounwind {
 entry:
   %ok = call i32 @lml_fs_user_config_dir(ptr %dir, i32 %dcap)
   %has = icmp ne i32 %ok, 0
@@ -358,7 +358,7 @@ ret0:
   ret i32 0
 }
 
-define internal void @on_rd_token_cb(ptr %tok, ptr %ud) minsize optsize nounwind {
+define internal void @on_rd_token_cb(ptr %tok, ptr %ud) nounwind {
 entry:
   %dir = alloca [1024 x i8], align 1
   %file = alloca [1024 x i8], align 1
@@ -383,7 +383,7 @@ done:
   ret void
 }
 
-define dso_local void @plat_start_remote_desktop() minsize optsize nounwind {
+define dso_local void @plat_start_remote_desktop() nounwind {
 entry:
   %dir = alloca [1024 x i8], align 1
   %file = alloca [1024 x i8], align 1
@@ -418,13 +418,13 @@ start_null:
   ret void
 }
 
-define dso_local i32 @plat_remote_desktop_ready() minsize optsize nounwind {
+define dso_local i32 @plat_remote_desktop_ready() nounwind {
 entry:
   %r = call i32 @lml_portal_rd_is_ready()
   ret i32 %r
 }
 
-define dso_local i32 @plat_send_paste() minsize optsize nounwind {
+define dso_local i32 @plat_send_paste() nounwind {
 entry:
   %rdy = call i32 @lml_portal_rd_is_ready()
   %ok = icmp ne i32 %rdy, 0
@@ -436,7 +436,7 @@ ret0:
   ret i32 0
 }
 
-define dso_local void @plat_stop_portals() minsize optsize nounwind {
+define dso_local void @plat_stop_portals() nounwind {
 entry:
   call void @lml_portal_stop()
   ret void
@@ -446,7 +446,7 @@ entry:
 ; Monitor Work Area & Anchor Capture (GDK3 logical DIP coordinates)
 ; ============================================================================
 
-define dso_local void @plat_work_area_for_point(i32 %x, i32 %y, ptr %out_wa) minsize optsize nounwind {
+define dso_local void @plat_work_area_for_point(i32 %x, i32 %y, ptr %out_wa) nounwind {
 entry:
   %gr = alloca %struct.GdkRect, align 4
   %disp = call ptr @gdk_display_get_default()
@@ -501,7 +501,7 @@ fallback:
   ret void
 }
 
-define dso_local void @plat_capture_anchor(ptr %out_anchor) minsize optsize nounwind {
+define dso_local void @plat_capture_anchor(ptr %out_anchor) nounwind {
 entry:
   %cx = alloca i32, align 4
   %cy = alloca i32, align 4
@@ -537,7 +537,7 @@ fill:
 ; Selection Capture & Clipboard Copy (lml-ext/wayland + KDE Klipper + GTK3)
 ; ============================================================================
 
-define internal ptr @u8_to_nonblank_utf16(ptr %u8, i32 %len) minsize optsize nounwind {
+define internal ptr @u8_to_nonblank_utf16(ptr %u8, i32 %len) nounwind {
 entry:
   %hu = icmp ne ptr %u8, null
   %pos = icmp sgt i32 %len, 0
@@ -560,7 +560,7 @@ ret_null:
   ret ptr null
 }
 
-define internal ptr @read_klipper_to_utf16() minsize optsize nounwind {
+define internal ptr @read_klipper_to_utf16() nounwind {
 entry:
   %conn = call ptr @g_bus_get_sync(i32 2, ptr null, ptr null)
   %hc = icmp ne ptr %conn, null
@@ -595,7 +595,7 @@ ret_null:
   ret ptr null
 }
 
-define internal i32 @write_klipper_u8(ptr %u8) minsize optsize nounwind {
+define internal i32 @write_klipper_u8(ptr %u8) nounwind {
 entry:
   %tup_a = alloca [1 x ptr], align 8
   %conn = call ptr @g_bus_get_sync(i32 2, ptr null, ptr null)
@@ -619,7 +619,7 @@ ret0:
   ret i32 0
 }
 
-define internal ptr @read_gtk_clip_to_utf16(i64 %atom_id) minsize optsize nounwind {
+define internal ptr @read_gtk_clip_to_utf16(i64 %atom_id) nounwind {
 entry:
   %atom = inttoptr i64 %atom_id to ptr
   %cb = call ptr @gtk_clipboard_get(ptr %atom)
@@ -639,7 +639,7 @@ ret_null:
 }
 
 ; Trigger callback invoked by lml-ext/wayland once the data_control listener is armed.
-define internal void @on_wl_capture_trigger(ptr %ud) minsize optsize nounwind {
+define internal void @on_wl_capture_trigger(ptr %ud) nounwind {
 entry:
   store i32 1, ptr %ud, align 4
   call void @lml_portal_rd_release_modifiers()
@@ -650,7 +650,7 @@ entry:
   ret void
 }
 
-define internal void @restore_clipboard_u8(ptr %prev_u8) minsize optsize nounwind {
+define internal void @restore_clipboard_u8(ptr %prev_u8) nounwind {
 entry:
   %hp = icmp ne ptr %prev_u8, null
   br i1 %hp, label %try_k, label %done
@@ -675,7 +675,7 @@ done:
 ;      (snapshot clipboard -> release shortcut keys -> Ctrl+C -> wait -> restore)
 ;   2. Otherwise: Wayland Primary Selection -> Wayland Clipboard
 ;   3. GTK/GDK Primary Selection -> KDE Klipper D-Bus -> GTK/GDK Clipboard
-define dso_local ptr @plat_capture_selection() minsize optsize nounwind {
+define dso_local ptr @plat_capture_selection() nounwind {
 entry:
   %triggered = alloca i32, align 4
   %prev_u8 = alloca ptr, align 8
@@ -757,7 +757,7 @@ ret_null:
 }
 
 ; Copies UTF-16 text to clipboard (GTK3 + KDE Klipper D-Bus so it persists across focus changes).
-define dso_local i32 @plat_copy_text(ptr %text_w) minsize optsize nounwind {
+define dso_local i32 @plat_copy_text(ptr %text_w) nounwind {
 entry:
   %u8len = alloca i32, align 4
   %has = icmp ne ptr %text_w, null

@@ -139,7 +139,7 @@ declare dllimport i32 @DwmSetWindowAttribute(ptr, i32, ptr, i32)
 ; Helpers
 ; ============================================================================
 
-define internal void @set_apply_dwm(ptr %hwnd, i32 %dark) minsize optsize nounwind {
+define internal void @set_apply_dwm(ptr %hwnd, i32 %dark) nounwind {
 entry:
   %vd = alloca i32, align 4
   %vr = alloca i32, align 4
@@ -162,14 +162,14 @@ done:
   ret void
 }
 
-define internal float @set_scale(i32 %dpi) minsize optsize nounwind {
+define internal float @set_scale(i32 %dpi) nounwind {
   %d = call i32 @lml_iclamp(i32 %dpi, i32 96, i32 384)
   %df = sitofp i32 %d to float
   %s = fdiv float %df, 9.600000e+01
   ret float %s
 }
 
-define internal void @s_rectf(ptr %rf, float %l, float %t, float %r, float %b) minsize optsize nounwind {
+define internal void @s_rectf(ptr %rf, float %l, float %t, float %r, float %b) nounwind {
   %p0 = getelementptr %struct.RectF, ptr %rf, i64 0, i32 0
   %p1 = getelementptr %struct.RectF, ptr %rf, i64 0, i32 1
   %p2 = getelementptr %struct.RectF, ptr %rf, i64 0, i32 2
@@ -181,7 +181,7 @@ define internal void @s_rectf(ptr %rf, float %l, float %t, float %r, float %b) m
   ret void
 }
 
-define internal i32 @s_pt_in(ptr %rf, float %x, float %y) minsize optsize nounwind {
+define internal i32 @s_pt_in(ptr %rf, float %x, float %y) nounwind {
   %p0 = getelementptr %struct.RectF, ptr %rf, i64 0, i32 0
   %p1 = getelementptr %struct.RectF, ptr %rf, i64 0, i32 1
   %p2 = getelementptr %struct.RectF, ptr %rf, i64 0, i32 2
@@ -201,7 +201,7 @@ define internal i32 @s_pt_in(ptr %rf, float %x, float %y) minsize optsize nounwi
   ret i32 %res
 }
 
-define internal ptr @iface_option_w(i32 %idx, i32 %lang) minsize optsize nounwind {
+define internal ptr @iface_option_w(i32 %idx, i32 %lang) nounwind {
 entry:
   switch i32 %idx, label %opt0 [
     i32 1, label %opt1
@@ -216,7 +216,7 @@ opt2:
   ret ptr @w_korean
 }
 
-define internal void @invalidate_settings() minsize optsize nounwind {
+define internal void @invalidate_settings() nounwind {
 entry:
   %h = load ptr, ptr @g_set_hwnd, align 8
   %ok = icmp ne ptr %h, null
@@ -228,7 +228,7 @@ done:
   ret void
 }
 
-define internal void @trigger_save() minsize optsize nounwind {
+define internal void @trigger_save() nounwind {
   %kw = alloca [256 x i16], align 2
   %ku8 = alloca [256 x i8], align 1
   %ke = load ptr, ptr @g_key_edit, align 8
@@ -246,7 +246,7 @@ define internal void @trigger_save() minsize optsize nounwind {
 ; Layout Computation
 ; ============================================================================
 
-define internal void @settings_compute_layout(i32 %w, i32 %h, i32 %dpi) minsize optsize nounwind {
+define internal void @settings_compute_layout(i32 %w, i32 %h, i32 %dpi) nounwind {
 entry:
   %tw = alloca i32, align 4
   %th = alloca i32, align 4
@@ -338,7 +338,7 @@ entry:
   ret void
 }
 
-define internal void @settings_ensure_layout(i32 %w, i32 %h, i32 %dpi) minsize optsize nounwind {
+define internal void @settings_ensure_layout(i32 %w, i32 %h, i32 %dpi) nounwind {
 entry:
   %lang = call i32 @i18n_current()
   %cw = load i32, ptr @g_slayout_w, align 4
@@ -364,7 +364,7 @@ done:
   ret void
 }
 
-define internal void @settings_sync_layout_now() minsize optsize nounwind {
+define internal void @settings_sync_layout_now() nounwind {
 entry:
   %rc = alloca %struct.Rect, align 4
   %sh = load ptr, ptr @g_set_hwnd, align 8
@@ -388,7 +388,7 @@ done:
   ret void
 }
 
-define internal void @sync_key_edit_bounds() minsize optsize nounwind {
+define internal void @sync_key_edit_bounds() nounwind {
 entry:
   %ke = load ptr, ptr @g_key_edit, align 8
   %has = icmp ne ptr %ke, null
@@ -426,7 +426,7 @@ done:
 ; Focus cycle order: 0 (key_edit) -> 2 (free) -> 3 (pro) -> 4 (toggle) -> 5 (select) -> 6 (cancel) -> 7 (save) -> 1 (close)
 @g_focus_order = private unnamed_addr constant [8 x i32] [i32 0, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 1], align 4
 
-define internal void @settings_advance_focus(i32 %back) minsize optsize nounwind {
+define internal void @settings_advance_focus(i32 %back) nounwind {
 entry:
   %cur = load i32, ptr @g_sfocus, align 4
   br label %find
@@ -469,7 +469,7 @@ inv:
   ret void
 }
 
-define internal i32 @settings_hit_test(float %x, float %y) minsize optsize nounwind {
+define internal i32 @settings_hit_test(float %x, float %y) nounwind {
 entry:
   %dd = load i32, ptr @g_dd_open, align 4
   %is_dd = icmp ne i32 %dd, 0
@@ -547,7 +547,7 @@ ret0:
   ret i32 0
 }
 
-define internal void @settings_activate(i32 %id) minsize optsize nounwind {
+define internal void @settings_activate(i32 %id) nounwind {
 entry:
   switch i32 %id, label %done [
     i32 1,  label %do_cancel
@@ -614,7 +614,7 @@ done:
 ; Painting
 ; ============================================================================
 
-define internal void @draw_segment(ptr %dc, ptr %c, ptr %pal, float %s, i32 %dpi, float %l, float %t, float %r, float %b, ptr %lbl, i32 %checked, i32 %is_left, i32 %hov, i32 %prs, i32 %foc) minsize optsize nounwind {
+define internal void @draw_segment(ptr %dc, ptr %c, ptr %pal, float %s, i32 %dpi, float %l, float %t, float %r, float %b, ptr %lbl, i32 %checked, i32 %is_left, i32 %hov, i32 %prs, i32 %foc) nounwind {
 entry:
   %rad = fmul float 6.0, %s
   %half = fmul float 5.000000e-01, %s
@@ -675,7 +675,7 @@ done:
   ret void
 }
 
-define internal void @settings_paint(ptr %hwnd) minsize optsize nounwind {
+define internal void @settings_paint(ptr %hwnd) nounwind {
 entry:
   %ps = alloca [72 x i8], align 8
   %rc = alloca %struct.Rect, align 4
@@ -1016,7 +1016,7 @@ finish:
 ; Subclassed API Key Password EDIT Procedure
 ; ============================================================================
 
-define internal i64 @key_edit_proc(ptr %hwnd, i32 %msg, i64 %wp, i64 %lp) minsize optsize nounwind {
+define internal i64 @key_edit_proc(ptr %hwnd, i32 %msg, i64 %wp, i64 %lp) nounwind {
 entry:
   %rc = alloca %struct.Rect, align 4
   switch i32 %msg, label %orig [
@@ -1100,7 +1100,7 @@ orig:
 ; Settings Window Procedure
 ; ============================================================================
 
-define internal i64 @settings_wnd_proc(ptr %hwnd, i32 %msg, i64 %wp, i64 %lp) minsize optsize nounwind {
+define internal i64 @settings_wnd_proc(ptr %hwnd, i32 %msg, i64 %wp, i64 %lp) nounwind {
 entry:
   %tme = alloca [24 x i8], align 8
   switch i32 %msg, label %def [
@@ -1354,7 +1354,7 @@ def:
 ; Public API (called from tray_main.ll)
 ; ============================================================================
 
-define dso_local i32 @settings_win_init(ptr %hinst) minsize optsize nounwind {
+define dso_local i32 @settings_win_init(ptr %hinst) nounwind {
 entry:
   %wc = alloca [72 x i8], align 8
   %z = call ptr @memset(ptr %wc, i32 0, i64 72)
@@ -1402,12 +1402,12 @@ ret0:
   ret i32 0
 }
 
-define dso_local i32 @settings_win_is_visible() minsize optsize nounwind {
+define dso_local i32 @settings_win_is_visible() nounwind {
   %v = load i32, ptr @g_set_visible, align 4
   ret i32 %v
 }
 
-define dso_local void @settings_win_set_dark_mode(i32 %dark) minsize optsize nounwind {
+define dso_local void @settings_win_set_dark_mode(i32 %dark) nounwind {
   store i32 %dark, ptr @g_set_dark, align 4
   %sh = load ptr, ptr @g_set_hwnd, align 8
   call void @set_apply_dwm(ptr %sh, i32 %dark)
@@ -1422,7 +1422,7 @@ done:
   ret void
 }
 
-define dso_local void @settings_win_set_message(ptr %msg_w) minsize optsize nounwind {
+define dso_local void @settings_win_set_message(ptr %msg_w) nounwind {
 entry:
   %has = icmp ne ptr %msg_w, null
   br i1 %has, label %cp, label %clr
@@ -1437,7 +1437,7 @@ inv:
   ret void
 }
 
-define dso_local void @settings_win_show(ptr %anchor, ptr %api_key_u8, i32 %free_api, i32 %launch_startup, i32 %iface_idx, ptr %msg_w) minsize optsize nounwind {
+define dso_local void @settings_win_show(ptr %anchor, ptr %api_key_u8, i32 %free_api, i32 %launch_startup, i32 %iface_idx, ptr %msg_w) nounwind {
 entry:
   %kw = alloca [256 x i16], align 2
   %x = alloca i32, align 4
@@ -1507,7 +1507,7 @@ done:
   ret void
 }
 
-define dso_local void @settings_win_hide() minsize optsize nounwind {
+define dso_local void @settings_win_hide() nounwind {
 entry:
   %sh = load ptr, ptr @g_set_hwnd, align 8
   %has = icmp ne ptr %sh, null
@@ -1521,7 +1521,7 @@ done:
   ret void
 }
 
-define dso_local void @settings_win_detach_fonts() minsize optsize nounwind {
+define dso_local void @settings_win_detach_fonts() nounwind {
   %ke = load ptr, ptr @g_key_edit, align 8
   %has = icmp ne ptr %ke, null
   br i1 %has, label %d1, label %done
