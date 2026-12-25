@@ -34,9 +34,9 @@ declare void @linux_ui_style_entry(ptr, i32)
 ; Runtime / i18n / placement / render imports
 declare float @lml_fmax(float, float)
 declare i32 @lml_iclamp(i32, i32, i32)
-declare i32 @lml_floor_i32(float)
-declare i32 @lml_ceil_i32(float)
-declare i32 @lml_round_i32(float)
+declare i32 @lml_floor_f32_to_i32_saturating(float)
+declare i32 @lml_ceil_f32_to_i32_saturating(float)
+declare i32 @lml_round_f32_to_i32_saturating(float)
 declare i32 @lml_str_copy(ptr, i32, ptr)
 declare i32 @lml_wstr_len(ptr)
 declare i32 @lml_wstr_copy(ptr, i32, ptr)
@@ -497,10 +497,10 @@ entry:
   %rad6 = fmul float 6.0, %scf
   %half = fmul float 5.000000e-01, %scf
 
-  %li = call i32 @lml_floor_i32(float %l)
-  %ti = call i32 @lml_floor_i32(float %t)
-  %ri = call i32 @lml_ceil_i32(float %r)
-  %bi = call i32 @lml_ceil_i32(float %b)
+  %li = call i32 @lml_floor_f32_to_i32_saturating(float %l)
+  %ti = call i32 @lml_floor_f32_to_i32_saturating(float %t)
+  %ri = call i32 @lml_ceil_f32_to_i32_saturating(float %r)
+  %bi = call i32 @lml_ceil_f32_to_i32_saturating(float %b)
   call void @lml_canvas_set_clip(ptr %c, i32 %li, i32 %ti, i32 %ri, i32 %bi)
 
   %is_l = icmp ne i32 %is_left, 0
@@ -539,10 +539,10 @@ draw_lbl:
   %fg = phi i32 [ %fg_c, %chk_style ], [ %fg_u, %unchk_style ]
   call void @lml_canvas_reset_clip(ptr %c)
   %fid = select i1 %is_chk, i32 1, i32 0
-  %lr = call i32 @lml_round_i32(float %l)
-  %tr = call i32 @lml_round_i32(float %t)
-  %rr = call i32 @lml_round_i32(float %r)
-  %br_i = call i32 @lml_round_i32(float %b)
+  %lr = call i32 @lml_round_f32_to_i32_saturating(float %l)
+  %tr = call i32 @lml_round_f32_to_i32_saturating(float %t)
+  %rr = call i32 @lml_round_f32_to_i32_saturating(float %r)
+  %br_i = call i32 @lml_round_f32_to_i32_saturating(float %b)
   call void @render_draw_text(ptr %cr, i32 %fid, i32 %dpi, ptr %lbl, i32 %lr, i32 %tr, i32 %rr, i32 %br_i, i32 %fg, i32 2085)
   %is_fc = icmp ne i32 %foc, 0
   br i1 %is_fc, label %dfoc, label %done
@@ -752,7 +752,7 @@ draw_footer:
   %cn_t = fmul float %cn_t0, %scf
   %cn_r = fmul float %cn_r0, %scf
   %cn_b = fmul float %cn_b0, %scf
-  %vr_i = call i32 @lml_round_i32(float %cn_l)
+  %vr_i = call i32 @lml_round_f32_to_i32_saturating(float %cn_l)
   %y422 = mul i32 422, %sf
   %y458 = mul i32 458, %sf
   call void @render_draw_text(ptr %memcr, i32 2, i32 %dpi, ptr @s_dp_app_ver, i32 %x24, i32 %y422, i32 %vr_i, i32 %y458, i32 %mut, i32 2084)
@@ -821,8 +821,8 @@ dd_loop:
   %ob0 = fadd float %ot0, 3.200000e+01
   %ot = fmul float %ot0, %scf
   %ob = fmul float %ob0, %scf
-  %ot_i = call i32 @lml_round_i32(float %ot)
-  %ob_i = call i32 @lml_round_i32(float %ob)
+  %ot_i = call i32 @lml_round_f32_to_i32_saturating(float %ot)
+  %ob_i = call i32 @lml_round_f32_to_i32_saturating(float %ob)
   %is_sel = icmp eq i32 %oi, %iidx
   %hid = add i32 %oi, 10
   %is_hv = icmp eq i32 %hov, %hid

@@ -16,7 +16,7 @@ declare i32 @lml_dib_ensure(ptr, i32, i32, i32)
 declare void @lml_dib_begin_canvas(ptr, ptr, i32, i32)
 declare i32 @lml_dib_present(ptr, ptr, i32, i32)
 declare void @lml_dib_destroy(ptr)
-declare ptr @lml_font_cache_get(ptr, ptr, i32, ptr, i32, i32)
+declare ptr @lml_font_cache_borrow(ptr, ptr, i32, ptr, i32, i32)
 declare void @lml_font_cache_destroy(ptr)
 
 ; Win32 GDI imports
@@ -70,16 +70,16 @@ ret_l:
   ret ptr %bl
 }
 
-define dso_local ptr @render_get_font(i32 %font_id, i32 %dpi) nounwind {
+define dso_local ptr @render_get_font(i32 %font_id, i32 %dpi) noinline nounwind {
 entry:
   %dcp = getelementptr %struct.LmlDib, ptr @g_dib, i64 0, i32 0
   %dc = load ptr, ptr %dcp, align 8
   %id = call i32 @lml_iclamp(i32 %font_id, i32 0, i32 6)
-  %f = call ptr @lml_font_cache_get(ptr @g_font_cache, ptr %dc, i32 %dpi, ptr @g_font_specs, i32 7, i32 %id)
+  %f = call ptr @lml_font_cache_borrow(ptr @g_font_cache, ptr %dc, i32 %dpi, ptr @g_font_specs, i32 7, i32 %id)
   ret ptr %f
 }
 
-define dso_local ptr @render_begin_frame(i32 %w, i32 %h, i32 %dpi, ptr %out_canvas) nounwind {
+define dso_local ptr @render_begin_frame(i32 %w, i32 %h, i32 %dpi, ptr %out_canvas) noinline nounwind {
 entry:
   %ok = call i32 @lml_dib_ensure(ptr @g_dib, i32 %w, i32 %h, i32 1)
   %is_ok = icmp ne i32 %ok, 0
@@ -87,14 +87,14 @@ entry:
 init:
   %dcp = getelementptr %struct.LmlDib, ptr @g_dib, i64 0, i32 0
   %dc = load ptr, ptr %dcp, align 8
-  %f0 = call ptr @lml_font_cache_get(ptr @g_font_cache, ptr %dc, i32 %dpi, ptr @g_font_specs, i32 7, i32 0)
+  %f0 = call ptr @lml_font_cache_borrow(ptr @g_font_cache, ptr %dc, i32 %dpi, ptr @g_font_specs, i32 7, i32 0)
   call void @lml_dib_begin_canvas(ptr @g_dib, ptr %out_canvas, i32 %w, i32 %h)
   ret ptr %dc
 ret_null:
   ret ptr null
 }
 
-define dso_local void @render_end_frame(ptr %dst_hdc, i32 %w, i32 %h) nounwind {
+define dso_local void @render_end_frame(ptr %dst_hdc, i32 %w, i32 %h) noinline nounwind {
 entry:
   %r = call i32 @lml_dib_present(ptr @g_dib, ptr %dst_hdc, i32 %w, i32 %h)
   ret void
@@ -123,7 +123,7 @@ done:
   ret void
 }
 
-define dso_local void @render_measure_text(ptr %dc, i32 %font_id, i32 %dpi, ptr %wstr, i32 %max_w, ptr %out_w, ptr %out_h) nounwind {
+define dso_local void @render_measure_text(ptr %dc, i32 %font_id, i32 %dpi, ptr %wstr, i32 %max_w, ptr %out_w, ptr %out_h) noinline nounwind {
 entry:
   %rc = alloca %struct.Rect, align 4
   %len = call i32 @lml_wstr_len(ptr %wstr)
@@ -158,7 +158,7 @@ meas:
   ret void
 }
 
-define dso_local void @render_draw_text(ptr %dc, i32 %font_id, i32 %dpi, ptr %wstr, i32 %l, i32 %t, i32 %r, i32 %b, i32 %rgb, i32 %flags) nounwind {
+define dso_local void @render_draw_text(ptr %dc, i32 %font_id, i32 %dpi, ptr %wstr, i32 %l, i32 %t, i32 %r, i32 %b, i32 %rgb, i32 %flags) noinline nounwind {
 entry:
   %rc = alloca %struct.Rect, align 4
   %len = call i32 @lml_wstr_len(ptr %wstr)
@@ -188,7 +188,7 @@ done:
   ret void
 }
 
-define dso_local void @render_draw_glyph(ptr %dc, i32 %font_id, i32 %dpi, i16 %cp, i32 %l, i32 %t, i32 %r, i32 %b, i32 %rgb) nounwind {
+define dso_local void @render_draw_glyph(ptr %dc, i32 %font_id, i32 %dpi, i16 %cp, i32 %l, i32 %t, i32 %r, i32 %b, i32 %rgb) noinline nounwind {
 entry:
   %buf = alloca [2 x i16], align 2
   %is_z = icmp eq i16 %cp, 0

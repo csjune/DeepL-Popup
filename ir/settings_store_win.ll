@@ -17,10 +17,11 @@ declare i32 @lml_str_copy(ptr, i32, ptr)
 declare void @lml_str_trim_inplace(ptr)
 declare i32 @lml_wstr_copy(ptr, i32, ptr)
 declare i32 @lml_wstr_append(ptr, i32, ptr)
-declare i32 @lml_wstr_from_u32(ptr, i32, i32)
+declare i32 @lml_wstr_format_u32_dec(ptr, i32, i32)
 declare i32 @lml_utf16_to_utf8_buf(ptr, i32, ptr, i32)
 declare i32 @i18n_current()
 declare i32 @msg_format_w(i32, i32, ptr, ptr, i32, ptr, i32)
+declare void @secure_zero_mem(ptr, i64)
 declare void @prefs_init_default(ptr)
 declare void @prefs_push_suggested_unique(ptr, ptr)
 declare i32 @settings_parse_json(ptr, i32, ptr)
@@ -45,7 +46,6 @@ declare dllimport void @CredFree(ptr)
 
 @s_def_ko = private unnamed_addr constant [3 x i8] c"KO\00", align 1
 @s_def_enus = private unnamed_addr constant [6 x i8] c"EN-US\00", align 1
-
 ; UTF-16 Windows paths & Credential Manager strings
 @w_appdata = private unnamed_addr constant [8 x i16] [i16 65, i16 80, i16 80, i16 68, i16 65, i16 84, i16 65, i16 0], align 2
 @w_env_key = private unnamed_addr constant [15 x i16] [i16 68, i16 69, i16 69, i16 80, i16 76, i16 95, i16 65, i16 85, i16 84, i16 72, i16 95, i16 75, i16 69, i16 89, i16 0], align 2
@@ -62,7 +62,12 @@ entry:
   %n = call i32 @GetEnvironmentVariableW(ptr @w_appdata, ptr %dir_w, i32 %dir_cap)
   %gt0 = icmp ugt i32 %n, 0
   %ltc = icmp ult i32 %n, %dir_cap
-  %has = and i1 %gt0, %ltc
+  %need = add i32 %n, 32
+  %fit_d = icmp ule i32 %need, %dir_cap
+  %fit_f = icmp ule i32 %need, %file_cap
+  %fit_1 = and i1 %gt0, %ltc
+  %fit_2 = and i1 %fit_d, %fit_f
+  %has = and i1 %fit_1, %fit_2
   br i1 %has, label %with_appdata, label %fallback
 with_appdata:
   %a1 = call i32 @lml_wstr_append(ptr %dir_w, i32 %dir_cap, ptr @w_bs_appdir)
@@ -76,10 +81,9 @@ fallback:
 }
 
 define internal void @format_win32_err_code(i32 %code, ptr %out_w, i32 %cap) nounwind {
-entry:
   %num = alloca [16 x i16], align 2
   %a = call i32 @lml_wstr_copy(ptr %out_w, i32 %cap, ptr @w_err_code_pfx)
-  %b = call i32 @lml_wstr_from_u32(ptr %num, i32 16, i32 %code)
+  %b = call i32 @lml_wstr_format_u32_dec(ptr %num, i32 16, i32 %code)
   %c = call i32 @lml_wstr_append(ptr %out_w, i32 %cap, ptr %num)
   ret void
 }
@@ -182,19 +186,30 @@ do_write:
   %p_len = getelementptr %struct.ByteBuf, ptr %buf, i32 0, i32 1
   %data = load ptr, ptr %p_data, align 8
   %len = load i32, ptr %p_len, align 4
+  store i32 0, ptr %written, align 4
   %ok_w = call i32 @WriteFile(ptr %h, ptr %data, i32 %len, ptr %written, ptr null)
-  %cl = call i32 @CloseHandle(ptr %h)
-  %wn = load i32, ptr %written, align 4
   %w1 = icmp ne i32 %ok_w, 0
+  br i1 %w1, label %chk_wn, label %err_write_close
+chk_wn:
+  %wn = load i32, ptr %written, align 4
   %w2 = icmp eq i32 %wn, %len
-  %w_good = and i1 %w1, %w2
-  br i1 %w_good, label %do_rename, label %err_save_del
+  %cl_ok = call i32 @CloseHandle(ptr %h)
+  br i1 %w2, label %do_rename, label %err_partial_del
+err_write_close:
+  %le_w = call i32 @GetLastError()
+  %cl_err = call i32 @CloseHandle(ptr %h)
+  br label %err_save_del
+err_partial_del:
+  br label %err_save_del
 do_rename:
   %ok_mv = call i32 @MoveFileExW(ptr %tmp_w, ptr %file_w, i32 1)
   %mv_ok = icmp ne i32 %ok_mv, 0
-  br i1 %mv_ok, label %ok, label %err_save_del
+  br i1 %mv_ok, label %ok, label %err_mv_del
+err_mv_del:
+  %le_mv = call i32 @GetLastError()
+  br label %err_save_del
 err_save_del:
-  %le_m = call i32 @GetLastError()
+  %le_m = phi i32 [ %le_w, %err_write_close ], [ 112, %err_partial_del ], [ %le_mv, %err_mv_del ]
   %del = call i32 @DeleteFileW(ptr %tmp_w)
   call void @format_win32_err_code(i32 %le_m, ptr %code_w, i32 32)
   %lang_m = call i32 @i18n_current()
@@ -214,11 +229,17 @@ fail:
   ret i32 0
 }
 
+
 define dso_local i32 @settings_load_api_key(ptr %out_u8, i32 %cap, ptr %err_w, i32 %err_cap) nounwind {
 entry:
   %env_w = alloca [256 x i16], align 2
   %cred_pp = alloca ptr, align 8
   %code_w = alloca [32 x i16], align 2
+  %bad_p = icmp eq ptr %out_u8, null
+  %bad_c = icmp sle i32 %cap, 0
+  %bad_out = or i1 %bad_p, %bad_c
+  br i1 %bad_out, label %ret_err, label %init_out
+init_out:
   store i8 0, ptr %out_u8, align 1
 
   %en = call i32 @GetEnvironmentVariableW(ptr @w_env_key, ptr %env_w, i32 256)
@@ -228,6 +249,7 @@ entry:
   br i1 %has_env, label %use_env, label %read_cred
 use_env:
   %u8n = call i32 @lml_utf16_to_utf8_buf(ptr %env_w, i32 %en, ptr %out_u8, i32 %cap)
+  call void @secure_zero_mem(ptr %env_w, i64 512)
   call void @lml_str_trim_inplace(ptr %out_u8)
   %elen = call i32 @lml_str_len(ptr %out_u8)
   %epos = icmp sgt i32 %elen, 0
@@ -266,21 +288,33 @@ chk_blob:
   %p_blob = getelementptr i8, ptr %cred, i64 40
   %blob = load ptr, ptr %p_blob, align 8
   %b_null = icmp eq ptr %blob, null
-  br i1 %b_null, label %free_err_inv, label %validate_utf8
+  %max = sub i32 %cap, 1
+  %too_big = icmp ugt i32 %bsz, %max
+  %bad_blob = or i1 %b_null, %too_big
+  br i1 %bad_blob, label %free_err_inv, label %validate_utf8
 validate_utf8:
   %valid_u8 = call i32 @MultiByteToWideChar(i32 65001, i32 8, ptr %blob, i32 %bsz, ptr null, i32 0)
   %u8_bad = icmp sle i32 %valid_u8, 0
   br i1 %u8_bad, label %free_err_inv, label %copy_blob
 copy_blob:
-  %max = sub i32 %cap, 1
-  %lt = icmp slt i32 %bsz, %max
-  %cn = select i1 %lt, i32 %bsz, i32 %max
-  %cn64 = sext i32 %cn to i64
+  %cn64 = zext i32 %bsz to i64
   %cp = call ptr @memcpy(ptr %out_u8, ptr %blob, i64 %cn64)
   %nul_p = getelementptr i8, ptr %out_u8, i64 %cn64
   store i8 0, ptr %nul_p, align 1
   call void @CredFree(ptr %cred)
-  ret i32 1
+  %raw_klen = call i32 @lml_str_len(ptr %out_u8)
+  %has_knul = icmp ne i32 %raw_klen, %bsz
+  br i1 %has_knul, label %err_inv_key, label %trim_key
+err_inv_key:
+  call void @secure_zero_mem(ptr %out_u8, i64 %cn64)
+  %lang3b = call i32 @i18n_current()
+  %m3b = call i32 @msg_format_w(i32 27, i32 %lang3b, ptr null, ptr null, i32 0, ptr %err_w, i32 %err_cap)
+  ret i32 -1
+trim_key:
+  call void @lml_str_trim_inplace(ptr %out_u8)
+  %klen = call i32 @lml_str_len(ptr %out_u8)
+  %has_k = icmp sgt i32 %klen, 0
+  br i1 %has_k, label %ret1, label %ret0
 free_err_inv:
   call void @CredFree(ptr %cred)
   %lang3 = call i32 @i18n_current()
@@ -293,6 +327,8 @@ ret1:
   ret i32 1
 ret0:
   ret i32 0
+ret_err:
+  ret i32 -1
 }
 
 define dso_local i32 @settings_save_api_key(ptr %utf8, ptr %err_w, i32 %err_cap) nounwind {
@@ -307,7 +343,12 @@ entry:
   br i1 %is_z, label %do_delete, label %do_write
 do_delete:
   %d = call i32 @CredDeleteW(ptr @w_cred_target, i32 1, i32 0)
-  ret i32 1
+  %d_ok = icmp ne i32 %d, 0
+  br i1 %d_ok, label %ret_ok, label %chk_del_err
+chk_del_err:
+  %le_d = call i32 @GetLastError()
+  %not_found = icmp eq i32 %le_d, 1168
+  br i1 %not_found, label %ret_ok, label %err_cred
 do_write:
   %z = call ptr @memset(ptr %cred, i32 0, i64 80)
   %p_type = getelementptr i8, ptr %cred, i64 4
@@ -326,11 +367,16 @@ do_write:
   %ok_b = icmp ne i32 %ok, 0
   br i1 %ok_b, label %ret_ok, label %err_write
 err_write:
-  %le = call i32 @GetLastError()
+  %le_w = call i32 @GetLastError()
+  br label %err_cred
+err_cred:
+  %le = phi i32 [ %le_d, %chk_del_err ], [ %le_w, %err_write ]
+  call void @secure_zero_mem(ptr %trimmed, i64 256)
   call void @format_win32_err_code(i32 %le, ptr %code_w, i32 32)
   %lang = call i32 @i18n_current()
   %m = call i32 @msg_format_w(i32 41, i32 %lang, ptr %code_w, ptr null, i32 0, ptr %err_w, i32 %err_cap)
   ret i32 0
 ret_ok:
+  call void @secure_zero_mem(ptr %trimmed, i64 256)
   ret i32 1
 }

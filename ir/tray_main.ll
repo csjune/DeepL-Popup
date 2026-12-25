@@ -29,13 +29,12 @@
 ; Runtime / i18n / JSON / Settings imports
 declare ptr @memset(ptr, i32, i64)
 declare ptr @memcpy(ptr, ptr, i64)
+declare ptr @lml_alloc_zero(i64)
 declare void @lml_free(ptr)
 declare i32 @lml_str_len(ptr)
 declare i32 @lml_str_eq(ptr, ptr)
-declare i32 @lml_str_eq_icase(ptr, ptr)
+declare i32 @lml_str_eq_ascii_icase(ptr, ptr)
 declare i32 @lml_str_copy(ptr, i32, ptr)
-declare i32 @lml_wstr_len(ptr)
-declare i32 @lml_wstr_copy(ptr, i32, ptr)
 declare i32 @lml_wstr_is_blank(ptr)
 declare i32 @i18n_resolve(i32)
 declare i32 @i18n_current()
@@ -49,6 +48,7 @@ declare i32 @settings_save_file(ptr, ptr, i32)
 declare i32 @settings_is_valid_api_key(ptr)
 declare i32 @settings_load_api_key(ptr, i32, ptr, i32)
 declare i32 @settings_save_api_key(ptr, ptr, i32)
+declare void @secure_zero_mem(ptr, i64)
 
 ; State imports
 declare i32 @lang_same_family(ptr, ptr)
@@ -81,7 +81,7 @@ declare i32 @plat_set_launch_at_startup(i32, ptr, i32)
 declare i32 @plat_copy_text(ptr, ptr, ptr, i32)
 declare i32 @plat_start_hotkey_listener(ptr, i32)
 declare void @plat_stop_hotkey_listener()
-declare void @worker_start_translate(i64, ptr, ptr, ptr, i32, i32)
+declare i32 @worker_start_translate(i64, ptr, ptr, ptr, i32, i32)
 declare void @worker_start_languages(i64, ptr, i32)
 declare void @worker_start_replace(i64, ptr, ptr, ptr, ptr)
 
@@ -115,15 +115,12 @@ declare dllimport ptr @LoadImageW(ptr, ptr, i32, i32, i32, i32)
 declare dllimport i32 @DestroyIcon(ptr)
 declare dllimport i16 @RegisterClassW(ptr)
 declare dllimport ptr @CreateWindowExW(i32, ptr, ptr, i32, i32, i32, i32, i32, ptr, ptr, ptr, ptr)
-declare dllimport i32 @DestroyWindow(ptr)
 declare dllimport i64 @DefWindowProcW(ptr, i32, i64, i64)
 declare dllimport i32 @GetMessageW(ptr, ptr, i32, i32)
 declare dllimport i32 @TranslateMessage(ptr)
 declare dllimport i64 @DispatchMessageW(ptr)
 declare dllimport i32 @PostMessageW(ptr, i32, i64, i64)
 declare dllimport void @PostQuitMessage(i32)
-declare dllimport i32 @RegisterWindowMessageW(ptr)
-declare dllimport i32 @ChangeWindowMessageFilterEx(ptr, i32, i32, ptr)
 declare dllimport i64 @SetTimer(ptr, i64, i32, ptr)
 declare dllimport i32 @KillTimer(ptr, i64)
 declare dllimport i32 @SetForegroundWindow(ptr)
@@ -133,12 +130,12 @@ declare dllimport i32 @AppendMenuW(ptr, i32, i64, ptr)
 declare dllimport i32 @TrackPopupMenu(ptr, i32, i32, i32, i32, ptr, ptr)
 declare dllimport i32 @DestroyMenu(ptr)
 
-; lml/tray imports
+; lml-ext/tray imports
 declare void @lml_tray_init(ptr, ptr, i32, i32)
 declare i32 @lml_tray_add(ptr, ptr, ptr)
 declare i32 @lml_tray_set_icon(ptr, ptr)
 declare i32 @lml_tray_remove(ptr)
-declare i32 @lml_tray_register_taskbar_msg(ptr)
+declare i32 @lml_tray_register_taskbar_created_message(ptr)
 
 ; ============================================================================
 ; Constants & Module State
@@ -146,6 +143,7 @@ declare i32 @lml_tray_register_taskbar_msg(ptr)
 
 @w_tray_class = private unnamed_addr constant [21 x i16] [i16 68, i16 101, i16 101, i16 112, i16 76, i16 80, i16 111, i16 112, i16 117, i16 112, i16 84, i16 114, i16 97, i16 121, i16 87, i16 105, i16 110, i16 100, i16 111, i16 119, i16 0], align 2 ; "DeepLPopupTrayWindow"
 @w_app_name = private unnamed_addr constant [12 x i16] [i16 68, i16 101, i16 101, i16 112, i16 76, i16 32, i16 80, i16 111, i16 112, i16 117, i16 112, i16 0], align 2 ; "DeepL Popup"
+@w_err_oom = private unnamed_addr constant [9 x i16] [i16 69, i16 114, i16 114, i16 111, i16 114, i16 32, i16 49, i16 52, i16 0], align 2 ; "Error 14"
 
 @g_hinst = internal global ptr null, align 8
 @g_tray_hwnd = internal global ptr null, align 8
@@ -157,22 +155,16 @@ declare i32 @lml_tray_register_taskbar_msg(ptr)
 @g_cur_tray_icon = internal global ptr null, align 8
 @g_dark_taskbar = internal global i32 -1, align 4
 @g_dark_app = internal global i32 -1, align 4
+@g_tray_menu_open = internal global i32 0, align 4
 
 ; Async request serial guards (UI thread owned)
 @g_req_serial = internal global i64 0, align 8
 @g_langs_serial = internal global i64 0, align 8
 
-; Static scratch buffers in .bss (avoid large stack allocas -> zero __chkstk)
-@g_prefs_cur = internal global %struct.Preferences zeroinitializer, align 4
-@g_prefs_prev = internal global %struct.Preferences zeroinitializer, align 4
-@g_prefs_cand = internal global %struct.Preferences zeroinitializer, align 4
-@g_init_key = internal global [256 x i8] zeroinitializer, align 1
-@g_init_msg = internal global [256 x i16] zeroinitializer, align 2
-@g_init_anchor = internal global %struct.PopupAnchor zeroinitializer, align 4
+; Small message scratch buffers (Preferences structs are transiently heap-allocated)
 @g_scratch_err = internal global [512 x i16] zeroinitializer, align 2
 @g_scratch_rb = internal global [512 x i16] zeroinitializer, align 2
 @g_scratch_msg = internal global [512 x i16] zeroinitializer, align 2
-@g_prev_key = internal global [256 x i8] zeroinitializer, align 1
 
 ; ============================================================================
 ; Cross-thread Post Helper (called from platform_http.ll)
@@ -195,38 +187,6 @@ done:
 ; Tray Icon & Context Menu
 ; ============================================================================
 
-define internal void @tray_reload_icons(i32 %sz) nounwind {
-entry:
-  %cur_sz = load i32, ptr @g_tray_icon_sz, align 4
-  %same = icmp eq i32 %cur_sz, %sz
-  br i1 %same, label %done, label %reload
-reload:
-  %old_l = load ptr, ptr @g_icon_light, align 8
-  %old_d = load ptr, ptr @g_icon_dark, align 8
-  %hl = icmp ne ptr %old_l, null
-  br i1 %hl, label %del_l, label %chk_d
-del_l:
-  %r1 = call i32 @DestroyIcon(ptr %old_l)
-  br label %chk_d
-chk_d:
-  %hd = icmp ne ptr %old_d, null
-  br i1 %hd, label %del_d, label %load_new
-del_d:
-  %r2 = call i32 @DestroyIcon(ptr %old_d)
-  br label %load_new
-load_new:
-  %hi = load ptr, ptr @g_hinst, align 8
-  ; Resource 2 = tray-light.ico, Resource 3 = tray-dark.ico, IMAGE_ICON = 1
-  %nl = call ptr @LoadImageW(ptr %hi, ptr inttoptr (i64 2 to ptr), i32 1, i32 %sz, i32 %sz, i32 0)
-  %nd = call ptr @LoadImageW(ptr %hi, ptr inttoptr (i64 3 to ptr), i32 1, i32 %sz, i32 %sz, i32 0)
-  store ptr %nl, ptr @g_icon_light, align 8
-  store ptr %nd, ptr @g_icon_dark, align 8
-  store i32 %sz, ptr @g_tray_icon_sz, align 4
-  br label %done
-done:
-  ret void
-}
-
 define internal void @tray_add() nounwind {
 entry:
   %ico = load ptr, ptr @g_cur_tray_icon, align 8
@@ -247,17 +207,22 @@ entry:
   ret void
 }
 
-define internal void @tray_show_menu() nounwind {
+define internal void @tray_show_menu(i32 %has_xy, i32 %ax, i32 %ay) noinline nounwind {
 entry:
   %pt = alloca %struct.Point, align 4
   %anc = alloca %struct.PopupAnchor, align 4
+  %open = load i32, ptr @g_tray_menu_open, align 4
+  %already = icmp ne i32 %open, 0
+  br i1 %already, label %done, label %begin
+begin:
+  store i32 1, ptr @g_tray_menu_open, align 4
   %th = load ptr, ptr @g_tray_hwnd, align 8
   %dark_tb = call i32 @plat_system_dark_mode()
   call void @plat_set_menu_dark_mode(i32 %dark_tb)
 
   %menu = call ptr @CreatePopupMenu()
   %ok = icmp ne ptr %menu, null
-  br i1 %ok, label %build, label %done
+  br i1 %ok, label %build, label %clear_done
 build:
   %lang = call i32 @i18n_current()
   %w_open = call ptr @ui_str_w(i32 24, i32 %lang) ; "Open"
@@ -269,15 +234,23 @@ build:
   %a3 = call i32 @AppendMenuW(ptr %menu, i32 2048, i64 0, ptr null)
   %a4 = call i32 @AppendMenuW(ptr %menu, i32 0, i64 1003, ptr %w_quit)
 
+  %use_arg = icmp ne i32 %has_xy, 0
+  br i1 %use_arg, label %track, label %read_cur
+read_cur:
   %gc = call i32 @GetCursorPos(ptr %pt)
-  %px = load i32, ptr %pt, align 4
-  %pyp = getelementptr %struct.Point, ptr %pt, i64 0, i32 1
-  %py = load i32, ptr %pyp, align 4
+  %cx = load i32, ptr %pt, align 4
+  %cyp = getelementptr %struct.Point, ptr %pt, i64 0, i32 1
+  %cy = load i32, ptr %cyp, align 4
+  br label %track
+track:
+  %px = phi i32 [ %ax, %build ], [ %cx, %read_cur ]
+  %py = phi i32 [ %ay, %build ], [ %cy, %read_cur ]
   %fg = call i32 @SetForegroundWindow(ptr %th)
   ; TPM_RETURNCMD(256) | TPM_BOTTOMALIGN(32) | TPM_RIGHTBUTTON(2) = 290
   %cmd = call i32 @TrackPopupMenu(ptr %menu, i32 290, i32 %px, i32 %py, i32 0, ptr %th, ptr null)
   %pm = call i32 @PostMessageW(ptr %th, i32 0, i64 0, i64 0) ; WM_NULL
   %dm = call i32 @DestroyMenu(ptr %menu)
+  store i32 0, ptr @g_tray_menu_open, align 4
 
   switch i32 %cmd, label %done [
     i32 1001, label %do_open
@@ -295,17 +268,28 @@ do_settings:
 do_quit:
   call void @PostQuitMessage(i32 0)
   ret void
+clear_done:
+  store i32 0, ptr @g_tray_menu_open, align 4
+  br label %done
 done:
   ret void
 }
 
 ; ============================================================================
-; AppController Logic (exact parity with src/app.rs)
+; AppController Logic
 ; ============================================================================
 
 define internal void @app_save_preferences_silent() nounwind {
-  call void @state_snapshot_preferences(ptr @g_prefs_cur)
-  %ok = call i32 @settings_save_file(ptr @g_prefs_cur, ptr @g_scratch_err, i32 512)
+entry:
+  %prefs = call ptr @lml_alloc_zero(i64 53360)
+  %ok_p = icmp ne ptr %prefs, null
+  br i1 %ok_p, label %do_save, label %done
+do_save:
+  call void @state_snapshot_preferences(ptr %prefs)
+  %ok = call i32 @settings_save_file(ptr %prefs, ptr @g_scratch_err, i32 512)
+  call void @lml_free(ptr %prefs)
+  br label %done
+done:
   ret void
 }
 
@@ -331,13 +315,36 @@ done:
   ret void
 }
 
-define internal void @app_apply_theme() nounwind {
+define internal void @app_apply_theme() noinline nounwind {
 entry:
   %dark_tb = call i32 @plat_system_dark_mode()
   call void @plat_set_menu_dark_mode(i32 %dark_tb)
   %sz = call i32 @plat_small_icon_size()
   %old_sz = load i32, ptr @g_tray_icon_sz, align 4
-  call void @tray_reload_icons(i32 %sz)
+  %old_l = load ptr, ptr @g_icon_light, align 8
+  %old_d = load ptr, ptr @g_icon_dark, align 8
+  %sz_chg = icmp ne i32 %sz, %old_sz
+  br i1 %sz_chg, label %load_icons, label %pick_icon
+
+load_icons:
+  %hi = load ptr, ptr @g_hinst, align 8
+  ; Resource 2 = tray-light.ico, Resource 3 = tray-dark.ico, IMAGE_ICON = 1
+  %nl = call ptr @LoadImageW(ptr %hi, ptr inttoptr (i64 2 to ptr), i32 1, i32 %sz, i32 %sz, i32 0)
+  %nd = call ptr @LoadImageW(ptr %hi, ptr inttoptr (i64 3 to ptr), i32 1, i32 %sz, i32 %sz, i32 0)
+  %nl_ok = icmp ne ptr %nl, null
+  %nd_ok = icmp ne ptr %nd, null
+  %use_l = select i1 %nl_ok, ptr %nl, ptr %old_l
+  %use_d = select i1 %nd_ok, ptr %nd, ptr %old_d
+  store ptr %use_l, ptr @g_icon_light, align 8
+  store ptr %use_d, ptr @g_icon_dark, align 8
+  store i32 %sz, ptr @g_tray_icon_sz, align 4
+  %del_l_p = select i1 %nl_ok, ptr %old_l, ptr null
+  %del_d_p = select i1 %nd_ok, ptr %old_d, ptr null
+  br label %pick_icon
+
+pick_icon:
+  %retire_l = phi ptr [ null, %entry ], [ %del_l_p, %load_icons ]
+  %retire_d = phi ptr [ null, %entry ], [ %del_d_p, %load_icons ]
   %is_dtb = icmp ne i32 %dark_tb, 0
   %il = load ptr, ptr @g_icon_light, align 8
   %id = load ptr, ptr @g_icon_dark, align 8
@@ -346,12 +353,23 @@ entry:
 
   %old_dtb = load i32, ptr @g_dark_taskbar, align 4
   %chg_tb = icmp ne i32 %dark_tb, %old_dtb
-  %chg_sz = icmp ne i32 %sz, %old_sz
-  %need_mod = or i1 %chg_tb, %chg_sz
+  %need_mod = or i1 %chg_tb, %sz_chg
   store i32 %dark_tb, ptr @g_dark_taskbar, align 4
-  br i1 %need_mod, label %mod_tray, label %chk_app
+  br i1 %need_mod, label %mod_tray, label %retire_old
 mod_tray:
   call void @tray_modify()
+  br label %retire_old
+retire_old:
+  %has_rl = icmp ne ptr %retire_l, null
+  br i1 %has_rl, label %free_rl, label %chk_rd
+free_rl:
+  %di1 = call i32 @DestroyIcon(ptr %retire_l)
+  br label %chk_rd
+chk_rd:
+  %has_rd = icmp ne ptr %retire_d, null
+  br i1 %has_rd, label %free_rd, label %chk_app
+free_rd:
+  %di2 = call i32 @DestroyIcon(ptr %retire_d)
   br label %chk_app
 chk_app:
   %dark_app = call i32 @plat_apps_dark_mode()
@@ -367,7 +385,7 @@ done:
   ret void
 }
 
-define internal void @app_show_popup(ptr %anchor) nounwind {
+define internal void @app_show_popup(ptr %anchor) noinline nounwind {
   %m = call ptr @memcpy(ptr @g_last_anchor, ptr %anchor, i64 28)
   call void @app_apply_theme()
   call void @popup_show(ptr %anchor)
@@ -381,7 +399,7 @@ define internal void @app_hide_popup() nounwind {
   ret void
 }
 
-define internal void @app_open_settings(ptr %anchor, ptr %msg_w) nounwind {
+define internal void @app_open_settings(ptr %anchor, ptr %msg_w) noinline nounwind {
 entry:
   %has_m = icmp ne ptr %msg_w, null
   br i1 %has_m, label %use_m, label %chk_startup
@@ -425,7 +443,7 @@ show:
   ret void
 }
 
-define internal void @app_begin_translation(i32 %allow_switch) nounwind {
+define internal void @app_begin_translation(i32 %allow_switch) noinline nounwind {
 entry:
   %s0 = load i64, ptr @g_req_serial, align 8
   %serial = add i64 %s0, 1
@@ -466,7 +484,16 @@ start_worker:
   %tgt = call ptr @state_target_language()
   %tcode = getelementptr %struct.LangEntry, ptr %tgt, i32 0, i32 0
   %free = load i32, ptr @g_use_free_api, align 4
-  call void @worker_start_translate(i64 %serial, ptr %src, ptr %tcode, ptr @g_api_key, i32 %free, i32 %allow_switch)
+  %started = call i32 @worker_start_translate(i64 %serial, ptr %src, ptr %tcode, ptr @g_api_key, i32 %free, i32 %allow_switch)
+  %ok_st = icmp ne i32 %started, 0
+  br i1 %ok_st, label %done, label %start_fail
+start_fail:
+  %lf = call i32 @i18n_current()
+  %tf = call ptr @msg_static_w(i32 0, i32 %lf) ; TranslateFailedTitle
+  %mf = call i32 @msg_format_w(i32 30, i32 %lf, ptr @w_err_oom, ptr null, i32 0, ptr @g_scratch_msg, i32 512)
+  call void @popup_set_error(ptr %tf, ptr @g_scratch_msg, i32 0)
+  br label %done
+done:
   ret void
 }
 
@@ -498,6 +525,7 @@ entry:
   br i1 %is_ok, label %cap_ok, label %cap_err
 
 cap_ok:
+  %mc_anc = call ptr @memcpy(ptr @g_last_anchor, ptr %ancp, i64 28)
   %txt = load ptr, ptr %txtp, align 8
   %src_h = load ptr, ptr %hwndp, align 8
   call void @state_set_source(ptr %txt, ptr %src_h) ; takes ownership of txt
@@ -507,6 +535,9 @@ cap_ok:
   br i1 %no_key, label %open_set, label %show_tr
 
 open_set:
+  %s0_o = load i64, ptr @g_req_serial, align 8
+  %s1_o = add i64 %s0_o, 1
+  store i64 %s1_o, ptr @g_req_serial, align 8
   call void @app_hide_popup()
   %l0 = call i32 @i18n_current()
   %m0 = call ptr @msg_static_w(i32 13, i32 %l0) ; EnterApiKeyToTranslate
@@ -571,7 +602,7 @@ chk_same_fam:
 try_fallback:
   %fb = call ptr @state_fallback_target(ptr %detp)
   %fb_code = getelementptr %struct.LangEntry, ptr %fb, i32 0, i32 0
-  %same_tgt = call i32 @lml_str_eq_icase(ptr %fb_code, ptr %tgtp)
+  %same_tgt = call i32 @lml_str_eq_ascii_icase(ptr %fb_code, ptr %tgtp)
   %is_diff = icmp eq i32 %same_tgt, 0
   br i1 %is_diff, label %do_switch, label %commit_tr
 
@@ -667,10 +698,10 @@ define internal void @app_handle_languages_done(i64 %serial, ptr %ev) nounwind {
 entry:
   %cur = load i64, ptr @g_langs_serial, align 8
   %stale = icmp ne i64 %serial, %cur
+  %ekey_p = getelementptr %struct.LanguagesEvent, ptr %ev, i32 0, i32 2
   br i1 %stale, label %free_ev, label %chk_creds
 chk_creds:
   %efree_p = getelementptr %struct.LanguagesEvent, ptr %ev, i32 0, i32 1
-  %ekey_p = getelementptr %struct.LanguagesEvent, ptr %ev, i32 0, i32 2
   %ecnt_p = getelementptr %struct.LanguagesEvent, ptr %ev, i32 0, i32 3
   %elangs_p = getelementptr %struct.LanguagesEvent, ptr %ev, i32 0, i32 4
   %efree = load i32, ptr %efree_p, align 4
@@ -687,6 +718,7 @@ apply:
   call void @popup_refresh_languages()
   br label %free_ev
 free_ev:
+  call void @secure_zero_mem(ptr %ekey_p, i64 256)
   call void @lml_free(ptr %ev)
   ret void
 }
@@ -733,7 +765,7 @@ entry:
 apply:
   %cur = call ptr @state_target_language()
   %cur_code = getelementptr %struct.LangEntry, ptr %cur, i32 0, i32 0
-  %same = call i32 @lml_str_eq_icase(ptr %cur_code, ptr %code_u8)
+  %same = call i32 @lml_str_eq_ascii_icase(ptr %cur_code, ptr %code_u8)
   %changed = icmp eq i32 %same, 0
   %add = call i32 @state_add_suggested(ptr %code_u8)
   call void @app_save_preferences_silent()
@@ -755,7 +787,10 @@ do_copy:
   %own = call ptr @popup_hwnd()
   %ok = call i32 @plat_copy_text(ptr %own, ptr %txt, ptr @g_scratch_err, i32 512)
   %is_ok = icmp ne i32 %ok, 0
-  br i1 %is_ok, label %hide, label %done
+  br i1 %is_ok, label %hide, label %copy_err
+copy_err:
+  call void @popup_set_toast(ptr @g_scratch_err)
+  br label %done
 hide:
   call void @app_hide_popup()
   br label %done
@@ -793,6 +828,8 @@ define dso_local void @app_on_settings_cancel() nounwind {
 
 define dso_local void @app_on_settings_save(ptr %api_key_u8, i32 %free_api, i32 %launch_startup, i32 %iface_idx) nounwind {
 entry:
+  %prev_key = alloca [256 x i8], align 1
+  %dummy_rb = alloca [16 x i16], align 2
   %lang = call i32 @i18n_current()
   %klen = call i32 @lml_str_len(ptr %api_key_u8)
   %empty = icmp eq i32 %klen, 0
@@ -811,23 +848,31 @@ err_chars:
   ret void
 
 prep_save:
-  call void @state_snapshot_preferences(ptr @g_prefs_prev)
-  %m_cp = call ptr @memcpy(ptr @g_prefs_cand, ptr @g_prefs_prev, i64 53360) ; sizeof(Preferences) <= 53360
-  ; Update candidate.use_free_api (field 0) and interface_language (field 1)
-  %cfp = getelementptr %struct.Preferences, ptr @g_prefs_cand, i32 0, i32 0
-  %cip = getelementptr %struct.Preferences, ptr @g_prefs_cand, i32 0, i32 1
+  %prefs = call ptr @lml_alloc_zero(i64 53360)
+  %p_ok = icmp ne ptr %prefs, null
+  br i1 %p_ok, label %have_prefs, label %err_oom
+err_oom:
+  %mo = call i32 @msg_format_w(i32 38, i32 %lang, ptr @w_err_oom, ptr null, i32 0, ptr @g_scratch_err, i32 512)
+  call void @settings_win_set_message(ptr @g_scratch_err)
+  ret void
+
+have_prefs:
+  call void @state_snapshot_preferences(ptr %prefs)
+  %cfp = getelementptr %struct.Preferences, ptr %prefs, i32 0, i32 0
+  %cip = getelementptr %struct.Preferences, ptr %prefs, i32 0, i32 1
+  %old_free = load i32, ptr %cfp, align 4
+  %old_iface = load i32, ptr %cip, align 4
   store i32 %free_api, ptr %cfp, align 4
   store i32 %iface_idx, ptr %cip, align 4
 
-  %pk_c = call i32 @lml_str_copy(ptr @g_prev_key, i32 256, ptr @g_api_key)
-  %key_same_i = call i32 @lml_str_eq(ptr @g_prev_key, ptr %api_key_u8)
+  %pk_c = call i32 @lml_str_copy(ptr %prev_key, i32 256, ptr @g_api_key)
+  %key_same_i = call i32 @lml_str_eq(ptr %prev_key, ptr %api_key_u8)
   %key_changed = icmp eq i32 %key_same_i, 0
-  %old_free = load i32, ptr @g_use_free_api, align 4
   %free_changed = icmp ne i32 %old_free, %free_api
   %creds_changed = or i1 %key_changed, %free_changed
 
   ; Step 1: Save settings.json
-  %s1 = call i32 @settings_save_file(ptr @g_prefs_cand, ptr @g_scratch_err, i32 512)
+  %s1 = call i32 @settings_save_file(ptr %prefs, ptr @g_scratch_err, i32 512)
   %s1_ok = icmp ne i32 %s1, 0
   br i1 %s1_ok, label %step2_key, label %fail_plain
 
@@ -838,37 +883,56 @@ save_key:
   %s2_ok = icmp ne i32 %s2, 0
   br i1 %s2_ok, label %step3_startup, label %rb_step2
 rb_step2:
-  %rb2 = call i32 @settings_save_file(ptr @g_prefs_prev, ptr @g_scratch_rb, i32 512)
+  store i32 %old_free, ptr %cfp, align 4
+  store i32 %old_iface, ptr %cip, align 4
+  %rb2 = call i32 @settings_save_file(ptr %prefs, ptr @g_scratch_rb, i32 512)
   %rb2_ok = icmp ne i32 %rb2, 0
   br i1 %rb2_ok, label %fail_plain, label %fail_rb
 
 step3_startup:
+  %cur_launch = call i32 @plat_launch_at_startup()
+  %cur_lb = icmp ne i32 %cur_launch, 0
+  %want_lb = icmp ne i32 %launch_startup, 0
+  %launch_chg = icmp ne i1 %cur_lb, %want_lb
+  br i1 %launch_chg, label %do_startup, label %commit
+do_startup:
   %s3 = call i32 @plat_set_launch_at_startup(i32 %launch_startup, ptr @g_scratch_err, i32 512)
   %s3_ok = icmp ne i32 %s3, 0
   br i1 %s3_ok, label %commit, label %rb_step3
 rb_step3:
-  %rb3a = call i32 @settings_save_file(ptr @g_prefs_prev, ptr @g_scratch_rb, i32 512)
+  store i32 %old_free, ptr %cfp, align 4
+  store i32 %old_iface, ptr %cip, align 4
+  %rb3a = call i32 @settings_save_file(ptr %prefs, ptr @g_scratch_rb, i32 512)
   %rb3a_ok = icmp ne i32 %rb3a, 0
-  br i1 %rb3a_ok, label %rb_step3_key, label %fail_rb
+  br i1 %rb3a_ok, label %rb_step3_key, label %rb_step3_best_effort
+rb_step3_best_effort:
+  br i1 %key_changed, label %rb_step3_be_key, label %fail_rb
+rb_step3_be_key:
+  %rb3be = call i32 @settings_save_api_key(ptr %prev_key, ptr %dummy_rb, i32 16)
+  br label %fail_rb
 rb_step3_key:
-  %pk_len = call i32 @lml_str_len(ptr @g_prev_key)
-  %had_pk = icmp sgt i32 %pk_len, 0
-  %need_k_rb = and i1 %key_changed, %had_pk
-  br i1 %need_k_rb, label %do_k_rb, label %fail_plain
+  ; Roll back key unconditionally when key_changed (empty prev_key deletes newly created cred)
+  br i1 %key_changed, label %do_k_rb, label %fail_plain
 do_k_rb:
-  %rb3b = call i32 @settings_save_api_key(ptr @g_prev_key, ptr @g_scratch_rb, i32 512)
+  %rb3b = call i32 @settings_save_api_key(ptr %prev_key, ptr @g_scratch_rb, i32 512)
   %rb3b_ok = icmp ne i32 %rb3b, 0
   br i1 %rb3b_ok, label %fail_plain, label %fail_rb
 
 fail_plain:
+  call void @lml_free(ptr %prefs)
+  call void @secure_zero_mem(ptr %prev_key, i64 256)
   call void @settings_win_set_message(ptr @g_scratch_err)
   ret void
 fail_rb:
+  call void @lml_free(ptr %prefs)
+  call void @secure_zero_mem(ptr %prev_key, i64 256)
   %fmr = call i32 @msg_format_w(i32 32, i32 %lang, ptr @g_scratch_err, ptr @g_scratch_rb, i32 0, ptr @g_scratch_msg, i32 512)
   call void @settings_win_set_message(ptr @g_scratch_msg)
   ret void
 
 commit:
+  call void @lml_free(ptr %prefs)
+  call void @secure_zero_mem(ptr %prev_key, i64 256)
   br i1 %creds_changed, label %clr_cache, label %store_state
 clr_cache:
   call void @state_clear_translations()
@@ -968,18 +1032,39 @@ on_replace:
 
 on_tray_cb:
   %ev_lo = and i64 %lp, 65535
-  %is_l = icmp eq i64 %ev_lo, 514  ; WM_LBUTTONUP
-  %is_r = icmp eq i64 %ev_lo, 517  ; WM_RBUTTONUP
+  %v4_p = getelementptr %struct.LmlTray, ptr @g_tray, i64 0, i32 4
+  %is_v4_i = load i32, ptr %v4_p, align 4
+  %is_v4 = icmp ne i32 %is_v4_i, 0
   %is_c = icmp eq i64 %ev_lo, 123  ; WM_CONTEXTMENU
+  br i1 %is_v4, label %cb_v4, label %cb_legacy
+cb_v4:
+  ; In NOTIFYICON_VERSION_4, WM_LBUTTONUP/WM_RBUTTONUP precede NIN_SELECT/WM_CONTEXTMENU
+  ; and wParam carries signed 16-bit screen anchor (GET_X_LPARAM/GET_Y_LPARAM) for keyboard/mouse
   %is_s = icmp eq i64 %ev_lo, 1024 ; NIN_SELECT
   %is_k = icmp eq i64 %ev_lo, 1025 ; NIN_KEYSELECT
-  %lr = or i1 %is_l, %is_r
   %sk = or i1 %is_s, %is_k
-  %lrc = or i1 %lr, %is_c
-  %show_m = or i1 %lrc, %sk
-  br i1 %show_m, label %open_menu, label %ret0
-open_menu:
-  call void @tray_show_menu()
+  %show_v4 = or i1 %is_c, %sk
+  br i1 %show_v4, label %open_menu_v4, label %ret0
+cb_legacy:
+  %is_l = icmp eq i64 %ev_lo, 514  ; WM_LBUTTONUP
+  %is_r = icmp eq i64 %ev_lo, 517  ; WM_RBUTTONUP
+  %lr = or i1 %is_l, %is_r
+  %show_leg = or i1 %lr, %is_c
+  br i1 %show_leg, label %open_menu_leg, label %ret0
+open_menu_v4:
+  %wx0 = trunc i64 %wp to i16
+  %wx = sext i16 %wx0 to i32
+  %wy_s = lshr i64 %wp, 16
+  %wy0 = trunc i64 %wy_s to i16
+  %wy = sext i16 %wy0 to i32
+  %nz_x = icmp ne i32 %wx, 0
+  %nz_y = icmp ne i32 %wy, 0
+  %has_xy_b = or i1 %nz_x, %nz_y
+  %has_xy = zext i1 %has_xy_b to i32
+  call void @tray_show_menu(i32 %has_xy, i32 %wx, i32 %wy)
+  ret i64 0
+open_menu_leg:
+  call void @tray_show_menu(i32 0, i32 0, i32 0)
   ret i64 0
 
 on_timer:
@@ -1011,7 +1096,7 @@ def:
 }
 
 ; ============================================================================
-; Zero-CRT Windows Entry Point
+; Windows Entry Point
 ; ============================================================================
 
 define dso_local void @WinMainCRTStartup() nounwind {
@@ -1019,6 +1104,9 @@ entry:
   %wc = alloca [72 x i8], align 8
   %msg = alloca [48 x i8], align 8
   %hanc = alloca %struct.PopupAnchor, align 4
+  %init_key = alloca [256 x i8], align 1
+  %init_msg = alloca [256 x i16], align 2
+  %init_anchor = alloca %struct.PopupAnchor, align 4
 
   call void @plat_enable_dpi()
 
@@ -1030,22 +1118,28 @@ chk_si_err:
   br i1 %si_fail, label %exit_err, label %load_cfg
 
 load_cfg:
-  call void @settings_load_file(ptr @g_prefs_cur)
-  %ifp = getelementptr %struct.Preferences, ptr @g_prefs_cur, i32 0, i32 1
+  %init_prefs = call ptr @lml_alloc_zero(i64 53360)
+  %ip_ok = icmp ne ptr %init_prefs, null
+  br i1 %ip_ok, label %do_load_cfg, label %exit_err
+do_load_cfg:
+  call void @settings_load_file(ptr %init_prefs)
+  %ifp = getelementptr %struct.Preferences, ptr %init_prefs, i32 0, i32 1
   %iface = load i32, ptr %ifp, align 4
   %lang = call i32 @i18n_resolve(i32 %iface)
   call void @i18n_set(i32 %lang)
 
-  %k_ok = call i32 @settings_load_api_key(ptr @g_init_key, i32 256, ptr @g_init_msg, i32 256)
+  %k_ok = call i32 @settings_load_api_key(ptr %init_key, i32 256, ptr %init_msg, i32 256)
   %k_no_err = icmp sge i32 %k_ok, 0
   br i1 %k_no_err, label %clr_init_msg, label %init_state
 clr_init_msg:
-  store i16 0, ptr @g_init_msg, align 2
+  store i16 0, ptr %init_msg, align 2
   br label %init_state
 
 init_state:
-  call void @plat_current_anchor(ptr @g_init_anchor)
-  call void @state_init(ptr @g_init_key, ptr @g_prefs_cur, ptr @g_init_anchor, i32 %lang, ptr @g_init_msg)
+  call void @plat_current_anchor(ptr %init_anchor)
+  call void @state_init(ptr %init_key, ptr %init_prefs, ptr %init_anchor, i32 %lang, ptr %init_msg)
+  call void @lml_free(ptr %init_prefs)
+  call void @secure_zero_mem(ptr %init_key, i64 256)
 
   %hinst = call ptr @GetModuleHandleW(ptr null)
   store ptr %hinst, ptr @g_hinst, align 8
@@ -1068,11 +1162,15 @@ init_state:
 init_ui:
   store ptr %th, ptr @g_tray_hwnd, align 8
   call void @lml_tray_init(ptr @g_tray, ptr %th, i32 1, i32 32780) ; WM_APP+12
-  %tbm = call i32 @lml_tray_register_taskbar_msg(ptr %th)
+  %tbm = call i32 @lml_tray_register_taskbar_created_message(ptr %th)
   store i32 %tbm, ptr @g_taskbar_msg, align 4
 
   %p_ok = call i32 @popup_init(ptr %hinst)
   %s_ok = call i32 @settings_win_init(ptr %hinst)
+  %ps_ok = and i32 %p_ok, %s_ok
+  %ui_ok = icmp ne i32 %ps_ok, 0
+  br i1 %ui_ok, label %init_ui_ready, label %exit_err
+init_ui_ready:
   call void @app_apply_theme()
   call void @popup_refresh_languages()
   call void @tray_add()
@@ -1111,6 +1209,7 @@ shutdown:
   call void @popup_detach_fonts()
   call void @settings_win_detach_fonts()
   call void @render_destroy()
+  call void @secure_zero_mem(ptr @g_api_key, i64 256)
   %il = load ptr, ptr @g_icon_light, align 8
   %hl1 = icmp ne ptr %il, null
   br i1 %hl1, label %dl1, label %chk_d1

@@ -18,11 +18,11 @@ declare i32 @lml_str_append(ptr, i32, ptr)
 declare void @lml_str_trim_inplace(ptr)
 declare i32 @lml_wstr_copy(ptr, i32, ptr)
 declare i32 @lml_wstr_append(ptr, i32, ptr)
-declare i32 @lml_wstr_from_u32(ptr, i32, i32)
+declare i32 @lml_wstr_format_u32_dec(ptr, i32, i32)
 
 declare i32 @lml_fs_mkdir_p(ptr, i32)
 declare i32 @lml_fs_remove(ptr)
-declare i32 @lml_fs_read_file(ptr, ptr, i32, ptr)
+declare i32 @lml_fs_read_file_append_to_buf(ptr, ptr, i32, ptr)
 declare i32 @lml_fs_write_file_atomic(ptr, ptr, i32, i32, ptr)
 declare i32 @lml_fs_get_env(ptr, ptr, i32)
 declare i32 @lml_fs_user_config_dir(ptr, i32)
@@ -72,7 +72,7 @@ define internal void @format_errno_w(i32 %code, ptr %out_w, i32 %cap) nounwind {
 entry:
   %num = alloca [16 x i16], align 2
   %a = call i32 @lml_wstr_copy(ptr %out_w, i32 %cap, ptr @w_err_pfx)
-  %b = call i32 @lml_wstr_from_u32(ptr %num, i32 16, i32 %code)
+  %b = call i32 @lml_wstr_format_u32_dec(ptr %num, i32 16, i32 %code)
   %c = call i32 @lml_wstr_append(ptr %out_w, i32 %cap, ptr %num)
   ret void
 }
@@ -91,7 +91,7 @@ entry:
   %c1 = call i32 @lml_str_copy(ptr %file, i32 1024, ptr %dir)
   %c2 = call i32 @lml_str_append(ptr %file, i32 1024, ptr @s_set_file)
   call void @lml_buf_init(ptr %buf)
-  %ok = call i32 @lml_fs_read_file(ptr %file, ptr %buf, i32 4194304, ptr null)
+  %ok = call i32 @lml_fs_read_file_append_to_buf(ptr %file, ptr %buf, i32 4194304, ptr null)
   %r_good = icmp ne i32 %ok, 0
   br i1 %r_good, label %chk_data, label %free_def
 chk_data:
@@ -201,7 +201,7 @@ try_file:
   %c1 = call i32 @lml_str_copy(ptr %file, i32 1024, ptr %dir)
   %c2 = call i32 @lml_str_append(ptr %file, i32 1024, ptr @s_key_file)
   call void @lml_buf_init(ptr %buf)
-  %rok = call i32 @lml_fs_read_file(ptr %file, ptr %buf, i32 4096, ptr null)
+  %rok = call i32 @lml_fs_read_file_append_to_buf(ptr %file, ptr %buf, i32 4096, ptr null)
   %r_good = icmp ne i32 %rok, 0
   br i1 %r_good, label %fin_file, label %free_ret0
 fin_file:

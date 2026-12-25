@@ -27,9 +27,9 @@ declare void @app_on_settings_cancel()
 declare ptr @memset(ptr, i32, i64)
 declare float @lml_fmax(float, float)
 declare i32 @lml_iclamp(i32, i32, i32)
-declare i32 @lml_floor_i32(float)
-declare i32 @lml_ceil_i32(float)
-declare i32 @lml_round_i32(float)
+declare i32 @lml_floor_f32_to_i32_saturating(float)
+declare i32 @lml_ceil_f32_to_i32_saturating(float)
+declare i32 @lml_round_f32_to_i32_saturating(float)
 declare i32 @lml_str_len(ptr)
 declare i32 @lml_wstr_len(ptr)
 declare i32 @lml_wstr_copy(ptr, i32, ptr)
@@ -41,10 +41,11 @@ declare ptr @ui_str_w(i32, i32)
 declare void @place_center(ptr, float, float, ptr, ptr, ptr, ptr)
 declare i32 @plat_bring_to_foreground(ptr)
 declare i32 @plat_key_is_down(i32)
+declare void @secure_zero_mem(ptr, i64)
 
 declare i32 @lml_color_to_colorref(i32)
 declare i32 @theme_rgb(ptr, i32)
-declare void @theme_build(ptr, i32)
+declare ptr @theme_get(i32)
 declare ptr @theme_brush_surface(i32)
 declare void @lml_canvas_set_clip(ptr, i32, i32, i32, i32)
 declare void @lml_canvas_reset_clip(ptr)
@@ -96,7 +97,7 @@ declare dllimport ptr @SelectObject(ptr, ptr)
 declare dllimport i32 @DrawTextW(ptr, ptr, i32, ptr, i32)
 declare dllimport ptr @GetDC(ptr)
 declare dllimport i32 @ReleaseDC(ptr, ptr)
-declare dllimport i32 @DwmSetWindowAttribute(ptr, i32, ptr, i32)
+declare i32 @lml_dwm_apply_window(ptr, i32, i32, i32)
 
 ; ============================================================================
 ; Constants & Module State
@@ -116,6 +117,7 @@ declare dllimport i32 @DwmSetWindowAttribute(ptr, i32, ptr, i32)
 @g_set_dark = internal global i32 0, align 4
 @g_set_dpi = internal global i32 96, align 4
 @g_set_visible = internal global i32 0, align 4
+@g_set_in_show = internal global i32 0, align 4
 
 ; Form model
 @g_free_api = internal global i32 1, align 4
@@ -139,26 +141,11 @@ declare dllimport i32 @DwmSetWindowAttribute(ptr, i32, ptr, i32)
 ; Helpers
 ; ============================================================================
 
-define internal void @set_apply_dwm(ptr %hwnd, i32 %dark) nounwind {
+define internal void @set_apply_dwm(ptr %hwnd, i32 %dark) noinline nounwind {
 entry:
-  %vd = alloca i32, align 4
-  %vr = alloca i32, align 4
-  %vb = alloca i32, align 4
-  %has = icmp ne ptr %hwnd, null
-  br i1 %has, label %do_it, label %done
-do_it:
   %d = icmp ne i32 %dark, 0
-  %dv = select i1 %d, i32 1, i32 0
-  store i32 %dv, ptr %vd, align 4
-  %r1 = call i32 @DwmSetWindowAttribute(ptr %hwnd, i32 20, ptr %vd, i32 4)
-  store i32 2, ptr %vr, align 4
-  %r2 = call i32 @DwmSetWindowAttribute(ptr %hwnd, i32 33, ptr %vr, i32 4)
   %brgb = select i1 %d, i32 4079166, i32 15066597
-  %bref = call i32 @lml_color_to_colorref(i32 %brgb)
-  store i32 %bref, ptr %vb, align 4
-  %r3 = call i32 @DwmSetWindowAttribute(ptr %hwnd, i32 34, ptr %vb, i32 4)
-  br label %done
-done:
+  %r = call i32 @lml_dwm_apply_window(ptr %hwnd, i32 %dark, i32 2, i32 %brgb)
   ret void
 }
 
@@ -229,8 +216,17 @@ done:
 }
 
 define internal void @trigger_save() nounwind {
+entry:
   %kw = alloca [256 x i16], align 2
   %ku8 = alloca [256 x i8], align 1
+  %was_dd = load i32, ptr @g_dd_open, align 4
+  call void @settings_close_dropdown()
+  %had_dd = icmp ne i32 %was_dd, 0
+  br i1 %had_dd, label %inv_dd, label %read_key
+inv_dd:
+  call void @invalidate_settings()
+  br label %read_key
+read_key:
   %ke = load ptr, ptr @g_key_edit, align 8
   %gl = call i32 @GetWindowTextW(ptr %ke, ptr %kw, i32 256)
   %u8l = call i32 @lml_utf16_to_utf8_buf(ptr %kw, i32 %gl, ptr %ku8, i32 256)
@@ -239,6 +235,8 @@ define internal void @trigger_save() nounwind {
   %st = load i32, ptr @g_launch_startup, align 4
   %il = load i32, ptr @g_iface_idx, align 4
   call void @app_on_settings_save(ptr %ku8, i32 %fr, i32 %st, i32 %il)
+  call void @secure_zero_mem(ptr %kw, i64 512)
+  call void @secure_zero_mem(ptr %ku8, i64 256)
   ret void
 }
 
@@ -338,7 +336,7 @@ entry:
   ret void
 }
 
-define internal void @settings_ensure_layout(i32 %w, i32 %h, i32 %dpi) nounwind {
+define internal void @settings_ensure_layout(i32 %w, i32 %h, i32 %dpi) noinline nounwind {
 entry:
   %lang = call i32 @i18n_current()
   %cw = load i32, ptr @g_slayout_w, align 4
@@ -364,7 +362,7 @@ done:
   ret void
 }
 
-define internal void @settings_sync_layout_now() nounwind {
+define internal void @settings_sync_layout_now() noinline nounwind {
 entry:
   %rc = alloca %struct.Rect, align 4
   %sh = load ptr, ptr @g_set_hwnd, align 8
@@ -388,7 +386,7 @@ done:
   ret void
 }
 
-define internal void @sync_key_edit_bounds() nounwind {
+define internal void @sync_key_edit_bounds() noinline nounwind {
 entry:
   %ke = load ptr, ptr @g_key_edit, align 8
   %has = icmp ne ptr %ke, null
@@ -406,10 +404,10 @@ pos:
   %et = fadd float %kt, %py
   %er = fsub float %kr, %px
   %eb = fsub float %kb, %py
-  %li = call i32 @lml_round_i32(float %el)
-  %ti = call i32 @lml_round_i32(float %et)
-  %ri = call i32 @lml_round_i32(float %er)
-  %bi = call i32 @lml_round_i32(float %eb)
+  %li = call i32 @lml_round_f32_to_i32_saturating(float %el)
+  %ti = call i32 @lml_round_f32_to_i32_saturating(float %et)
+  %ri = call i32 @lml_round_f32_to_i32_saturating(float %er)
+  %bi = call i32 @lml_round_f32_to_i32_saturating(float %eb)
   %ew0 = sub i32 %ri, %li
   %eh0 = sub i32 %bi, %ti
   %ew = call i32 @lml_iclamp(i32 %ew0, i32 20, i32 2000)
@@ -469,7 +467,7 @@ inv:
   ret void
 }
 
-define internal i32 @settings_hit_test(float %x, float %y) nounwind {
+define internal i32 @settings_hit_test(float %x, float %y) noinline nounwind {
 entry:
   %dd = load i32, ptr @g_dd_open, align 4
   %is_dd = icmp ne i32 %dd, 0
@@ -498,9 +496,16 @@ chk_ctrls:
   %r0 = getelementptr %struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 0
   %h0 = call i32 @s_pt_in(ptr %r0, float %x, float %y)
   %i0 = icmp ne i32 %h0, 0
-  br i1 %i0, label %ret1, label %c2
+  br i1 %i0, label %ret1, label %c1
 ret1:
   ret i32 1
+c1:
+  %r1 = getelementptr %struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 1
+  %h1 = call i32 @s_pt_in(ptr %r1, float %x, float %y)
+  %i1 = icmp ne i32 %h1, 0
+  br i1 %i1, label %ret9, label %c2
+ret9:
+  ret i32 9 ; key_box padding -> focus key_edit
 c2:
   %r2 = getelementptr %struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 2
   %h2 = call i32 @s_pt_in(ptr %r2, float %x, float %y)
@@ -547,7 +552,17 @@ ret0:
   ret i32 0
 }
 
-define internal void @settings_activate(i32 %id) nounwind {
+define internal void @settings_close_dropdown() noinline nounwind {
+entry:
+  store i32 0, ptr @g_dd_open, align 4
+  %hv = load i32, ptr @g_shover, align 4
+  %is_dd = icmp sge i32 %hv, 10
+  %nhv = select i1 %is_dd, i32 0, i32 %hv
+  store i32 %nhv, ptr @g_shover, align 4
+  ret void
+}
+
+define internal void @settings_activate(i32 %id) noinline nounwind {
 entry:
   switch i32 %id, label %done [
     i32 1,  label %do_cancel
@@ -557,12 +572,12 @@ entry:
     i32 5,  label %do_select
     i32 6,  label %do_cancel
     i32 7,  label %do_save
-    i32 10, label %pick0
-    i32 11, label %pick1
-    i32 12, label %pick2
+    i32 10, label %pick_dd
+    i32 11, label %pick_dd
+    i32 12, label %pick_dd
   ]
 do_cancel:
-  store i32 0, ptr @g_dd_open, align 4
+  call void @settings_close_dropdown()
   call void @app_on_settings_cancel()
   ret void
 do_free:
@@ -583,27 +598,24 @@ do_toggle:
 do_select:
   %dd = load i32, ptr @g_dd_open, align 4
   %dd0 = icmp eq i32 %dd, 0
-  %ndd = select i1 %dd0, i32 1, i32 0
-  store i32 %ndd, ptr @g_dd_open, align 4
+  br i1 %dd0, label %open_dd, label %close_dd_sel
+open_dd:
+  store i32 1, ptr @g_dd_open, align 4
+  store i32 0, ptr @g_shover, align 4
+  br label %sel_inv
+close_dd_sel:
+  call void @settings_close_dropdown()
+  br label %sel_inv
+sel_inv:
   call void @invalidate_settings()
   ret void
 do_save:
-  store i32 0, ptr @g_dd_open, align 4
   call void @trigger_save()
   ret void
-pick0:
-  store i32 0, ptr @g_iface_idx, align 4
-  store i32 0, ptr @g_dd_open, align 4
-  call void @invalidate_settings()
-  ret void
-pick1:
-  store i32 1, ptr @g_iface_idx, align 4
-  store i32 0, ptr @g_dd_open, align 4
-  call void @invalidate_settings()
-  ret void
-pick2:
-  store i32 2, ptr @g_iface_idx, align 4
-  store i32 0, ptr @g_dd_open, align 4
+pick_dd:
+  %pick_idx = sub i32 %id, 10
+  store i32 %pick_idx, ptr @g_iface_idx, align 4
+  call void @settings_close_dropdown()
   call void @invalidate_settings()
   ret void
 done:
@@ -614,14 +626,14 @@ done:
 ; Painting
 ; ============================================================================
 
-define internal void @draw_segment(ptr %dc, ptr %c, ptr %pal, float %s, i32 %dpi, float %l, float %t, float %r, float %b, ptr %lbl, i32 %checked, i32 %is_left, i32 %hov, i32 %prs, i32 %foc) nounwind {
+define internal void @draw_segment(ptr %dc, ptr %c, ptr %pal, float %s, i32 %dpi, float %l, float %t, float %r, float %b, ptr %lbl, i32 %checked, i32 %is_left, i32 %hov, i32 %prs, i32 %foc) noinline nounwind {
 entry:
   %rad = fmul float 6.0, %s
   %half = fmul float 5.000000e-01, %s
-  %li = call i32 @lml_floor_i32(float %l)
-  %ti = call i32 @lml_floor_i32(float %t)
-  %ri = call i32 @lml_ceil_i32(float %r)
-  %bi = call i32 @lml_ceil_i32(float %b)
+  %li = call i32 @lml_floor_f32_to_i32_saturating(float %l)
+  %ti = call i32 @lml_floor_f32_to_i32_saturating(float %t)
+  %ri = call i32 @lml_ceil_f32_to_i32_saturating(float %r)
+  %bi = call i32 @lml_ceil_f32_to_i32_saturating(float %b)
   call void @lml_canvas_set_clip(ptr %c, i32 %li, i32 %ti, i32 %ri, i32 %bi)
 
   ; Extend the square edge by radius so clipping gives flat edge on one side and rounded on the other
@@ -661,10 +673,10 @@ draw_lbl:
   %fg = phi i32 [ %fg_c, %chk_style ], [ %fg_u, %unchk_style ]
   call void @lml_canvas_reset_clip(ptr %c)
   %fid = select i1 %is_chk, i32 1, i32 0
-  %lr = call i32 @lml_round_i32(float %l)
-  %tr = call i32 @lml_round_i32(float %t)
-  %rr = call i32 @lml_round_i32(float %r)
-  %br_i = call i32 @lml_round_i32(float %b)
+  %lr = call i32 @lml_round_f32_to_i32_saturating(float %l)
+  %tr = call i32 @lml_round_f32_to_i32_saturating(float %t)
+  %rr = call i32 @lml_round_f32_to_i32_saturating(float %r)
+  %br_i = call i32 @lml_round_f32_to_i32_saturating(float %b)
   call void @render_draw_text(ptr %dc, i32 %fid, i32 %dpi, ptr %lbl, i32 %lr, i32 %tr, i32 %rr, i32 %br_i, i32 %fg, i32 2085)
   %is_fc = icmp ne i32 %foc, 0
   br i1 %is_fc, label %dfoc, label %done
@@ -679,7 +691,6 @@ define internal void @settings_paint(ptr %hwnd) nounwind {
 entry:
   %ps = alloca [72 x i8], align 8
   %rc = alloca %struct.Rect, align 4
-  %pal = alloca %struct.Theme, align 4
   %canvas = alloca %struct.Canvas, align 8
 
   %hdc = call ptr @BeginPaint(ptr %hwnd, ptr %ps)
@@ -699,7 +710,7 @@ entry:
   br i1 %ok, label %draw, label %finish
 
 draw:
-  call void @theme_build(ptr %pal, i32 %dark)
+  %pal = call ptr @theme_get(i32 %dark)
   %card = call i32 @theme_rgb(ptr %pal, i32 0)
   %surf = call i32 @theme_rgb(ptr %pal, i32 1)
   %bdr = call i32 @theme_rgb(ptr %pal, i32 2)
@@ -714,8 +725,8 @@ draw:
   %pad_x = fmul float 2.400000e+01, %s
   %wf = sitofp i32 %w to float
   %cont_r = fsub float %wf, %pad_x
-  %px_i = call i32 @lml_round_i32(float %pad_x)
-  %cr_i = call i32 @lml_round_i32(float %cont_r)
+  %px_i = call i32 @lml_round_f32_to_i32_saturating(float %pad_x)
+  %cr_i = call i32 @lml_round_f32_to_i32_saturating(float %cont_r)
   %rad6 = fmul float 6.0, %s
   %rad4 = fmul float 4.0, %s
   %half = fmul float 5.000000e-01, %s
@@ -727,8 +738,8 @@ draw:
   ; Title: "Settings" (font 3 = 20px semibold, y = 16..48)
   %y16 = fmul float 1.600000e+01, %s
   %y48 = fmul float 4.800000e+01, %s
-  %y16_i = call i32 @lml_round_i32(float %y16)
-  %y48_i = call i32 @lml_round_i32(float %y48)
+  %y16_i = call i32 @lml_round_f32_to_i32_saturating(float %y16)
+  %y48_i = call i32 @lml_round_f32_to_i32_saturating(float %y48)
   %w_set = call ptr @ui_str_w(i32 3, i32 %lang)
   call void @render_draw_text(ptr %memdc, i32 3, i32 %dpi, ptr %w_set, i32 %px_i, i32 %y16_i, i32 %cr_i, i32 %y48_i, i32 %txt, i32 2084)
 
@@ -748,8 +759,8 @@ draw:
   ; FieldLabel: "DeepL API key" (y = 64..82)
   %y64 = fmul float 6.400000e+01, %s
   %y82 = fmul float 8.200000e+01, %s
-  %y64_i = call i32 @lml_round_i32(float %y64)
-  %y82_i = call i32 @lml_round_i32(float %y82)
+  %y64_i = call i32 @lml_round_f32_to_i32_saturating(float %y64)
+  %y82_i = call i32 @lml_round_f32_to_i32_saturating(float %y82)
   %w_ak = call ptr @ui_str_w(i32 16, i32 %lang)
   call void @render_draw_text(ptr %memdc, i32 1, i32 %dpi, ptr %w_ak, i32 %px_i, i32 %y64_i, i32 %cr_i, i32 %y82_i, i32 %txt, i32 2084)
 
@@ -772,8 +783,8 @@ draw:
   ; FieldLabel: "API plan" (y = 136..154)
   %y136 = fmul float 1.360000e+02, %s
   %y154 = fmul float 1.540000e+02, %s
-  %y136_i = call i32 @lml_round_i32(float %y136)
-  %y154_i = call i32 @lml_round_i32(float %y154)
+  %y136_i = call i32 @lml_round_f32_to_i32_saturating(float %y136)
+  %y154_i = call i32 @lml_round_f32_to_i32_saturating(float %y154)
   %w_pl = call ptr @ui_str_w(i32 18, i32 %lang)
   call void @render_draw_text(ptr %memdc, i32 1, i32 %dpi, ptr %w_pl, i32 %px_i, i32 %y136_i, i32 %cr_i, i32 %y154_i, i32 %txt, i32 2084)
 
@@ -810,16 +821,16 @@ draw:
   ; Privacy notice (y = 204..242, font 2, muted, wrapped)
   %y204 = fmul float 2.040000e+02, %s
   %y242 = fmul float 2.420000e+02, %s
-  %y204_i = call i32 @lml_round_i32(float %y204)
-  %y242_i = call i32 @lml_round_i32(float %y242)
+  %y204_i = call i32 @lml_round_f32_to_i32_saturating(float %y204)
+  %y242_i = call i32 @lml_round_f32_to_i32_saturating(float %y242)
   %w_pn = call ptr @ui_str_w(i32 19, i32 %lang)
   call void @render_draw_text(ptr %memdc, i32 2, i32 %dpi, ptr %w_pn, i32 %px_i, i32 %y204_i, i32 %cr_i, i32 %y242_i, i32 %mut, i32 2064)
 
   ; FieldLabel: "Startup" (y = 252..270)
   %y252 = fmul float 2.520000e+02, %s
   %y270 = fmul float 2.700000e+02, %s
-  %y252_i = call i32 @lml_round_i32(float %y252)
-  %y270_i = call i32 @lml_round_i32(float %y270)
+  %y252_i = call i32 @lml_round_f32_to_i32_saturating(float %y252)
+  %y270_i = call i32 @lml_round_f32_to_i32_saturating(float %y270)
   %w_st = call ptr @ui_str_w(i32 20, i32 %lang)
   call void @render_draw_text(ptr %memdc, i32 1, i32 %dpi, ptr %w_st, i32 %px_i, i32 %y252_i, i32 %cr_i, i32 %y270_i, i32 %txt, i32 2084)
 
@@ -841,8 +852,8 @@ draw:
   ; FieldLabel: "Interface language" (y = 322..340)
   %y322 = fmul float 3.220000e+02, %s
   %y340 = fmul float 3.400000e+02, %s
-  %y322_i = call i32 @lml_round_i32(float %y322)
-  %y340_i = call i32 @lml_round_i32(float %y340)
+  %y322_i = call i32 @lml_round_f32_to_i32_saturating(float %y322)
+  %y340_i = call i32 @lml_round_f32_to_i32_saturating(float %y340)
   %w_il = call ptr @ui_str_w(i32 26, i32 %lang)
   call void @render_draw_text(ptr %memdc, i32 1, i32 %dpi, ptr %w_il, i32 %px_i, i32 %y322_i, i32 %cr_i, i32 %y340_i, i32 %txt, i32 2084)
 
@@ -871,11 +882,11 @@ draw:
   %s_tl = fadd float %sb_l, %p12
   %s_cr = fsub float %sb_r, %p10
   %s_cl = fsub float %sb_r, %p26
-  %s_tli = call i32 @lml_round_i32(float %s_tl)
-  %s_cli = call i32 @lml_round_i32(float %s_cl)
-  %s_cri = call i32 @lml_round_i32(float %s_cr)
-  %s_ti = call i32 @lml_round_i32(float %sb_t)
-  %s_bi = call i32 @lml_round_i32(float %sb_b)
+  %s_tli = call i32 @lml_round_f32_to_i32_saturating(float %s_tl)
+  %s_cli = call i32 @lml_round_f32_to_i32_saturating(float %s_cl)
+  %s_cri = call i32 @lml_round_f32_to_i32_saturating(float %s_cr)
+  %s_ti = call i32 @lml_round_f32_to_i32_saturating(float %sb_t)
+  %s_bi = call i32 @lml_round_f32_to_i32_saturating(float %sb_b)
   %iidx = load i32, ptr @g_iface_idx, align 4
   %opt_w = call ptr @iface_option_w(i32 %iidx, i32 %lang)
   call void @render_draw_text(ptr %memdc, i32 0, i32 %dpi, ptr %opt_w, i32 %s_tli, i32 %s_ti, i32 %s_cli, i32 %s_bi, i32 %txt, i32 34852)
@@ -892,20 +903,20 @@ chk_msg:
 draw_msg:
   %y386 = fmul float 3.860000e+02, %s
   %y420 = fmul float 4.200000e+02, %s
-  %y386_i = call i32 @lml_round_i32(float %y386)
-  %y420_i = call i32 @lml_round_i32(float %y420)
+  %y386_i = call i32 @lml_round_f32_to_i32_saturating(float %y386)
+  %y420_i = call i32 @lml_round_f32_to_i32_saturating(float %y420)
   call void @render_draw_text(ptr %memdc, i32 2, i32 %dpi, ptr @g_set_msg_w, i32 %px_i, i32 %y386_i, i32 %cr_i, i32 %y420_i, i32 %dng, i32 2064)
   br label %draw_footer
 
 draw_footer:
-  ; Footer version label ("DeepL Popup v0.2")
+  ; Footer version label ("DeepL Popup v0.4")
   %cn_l = load float, ptr getelementptr (%struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 6, i32 0), align 4
   %cn_t = load float, ptr getelementptr (%struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 6, i32 1), align 4
   %cn_r = load float, ptr getelementptr (%struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 6, i32 2), align 4
   %cn_b = load float, ptr getelementptr (%struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 6, i32 3), align 4
-  %vt_i = call i32 @lml_round_i32(float %cn_t)
-  %vb_i = call i32 @lml_round_i32(float %cn_b)
-  %vr_i = call i32 @lml_round_i32(float %cn_l)
+  %vt_i = call i32 @lml_round_f32_to_i32_saturating(float %cn_t)
+  %vb_i = call i32 @lml_round_f32_to_i32_saturating(float %cn_b)
+  %vr_i = call i32 @lml_round_f32_to_i32_saturating(float %cn_l)
   call void @render_draw_text(ptr %memdc, i32 2, i32 %dpi, ptr @s_dp_app_ver, i32 %px_i, i32 %vt_i, i32 %vr_i, i32 %vb_i, i32 %mut, i32 2084)
 
   ; Cancel button (id 6)
@@ -966,10 +977,10 @@ draw_dd:
   %ck_l_f = fadd float %il_x, %pad4
   %ck_r_f = fadd float %ck_l_f, %p20
   %tx_l_f = fadd float %il_x, %p28
-  %ck_l = call i32 @lml_round_i32(float %ck_l_f)
-  %ck_r = call i32 @lml_round_i32(float %ck_r_f)
-  %tx_l = call i32 @lml_round_i32(float %tx_l_f)
-  %tx_r = call i32 @lml_round_i32(float %ir_x)
+  %ck_l = call i32 @lml_round_f32_to_i32_saturating(float %ck_l_f)
+  %ck_r = call i32 @lml_round_f32_to_i32_saturating(float %ck_r_f)
+  %tx_l = call i32 @lml_round_f32_to_i32_saturating(float %tx_l_f)
+  %tx_r = call i32 @lml_round_f32_to_i32_saturating(float %ir_x)
   br label %dd_loop
 
 dd_loop:
@@ -979,8 +990,8 @@ dd_loop:
   %oy1 = fadd float %dt, %pad4
   %ot = fadd float %oy1, %oy0
   %ob = fadd float %ot, %row_h
-  %ot_i = call i32 @lml_round_i32(float %ot)
-  %ob_i = call i32 @lml_round_i32(float %ob)
+  %ot_i = call i32 @lml_round_f32_to_i32_saturating(float %ot)
+  %ob_i = call i32 @lml_round_f32_to_i32_saturating(float %ob)
   %is_sel = icmp eq i32 %oi, %iidx
   %hid = add i32 %oi, 10
   %is_hv = icmp eq i32 %hov, %hid
@@ -1031,6 +1042,7 @@ k_down:
     i64 27, label %k_esc
     i64 13, label %k_enter
     i64 9,  label %k_tab
+    i64 65, label %k_a
   ]
 k_esc:
   call void @app_on_settings_cancel()
@@ -1043,16 +1055,28 @@ k_tab:
   store i32 0, ptr @g_sfocus, align 4
   call void @settings_advance_focus(i32 %sh)
   ret i64 0
+k_a:
+  %ctrl_ka = call i32 @plat_key_is_down(i32 17)
+  %alt_ka = call i32 @plat_key_is_down(i32 18)
+  %cka_dn = icmp ne i32 %ctrl_ka, 0
+  %aka_up = icmp eq i32 %alt_ka, 0
+  %is_cka = and i1 %cka_dn, %aka_up
+  br i1 %is_cka, label %k_sel_all, label %orig
+k_sel_all:
+  %ksa = call i64 @SendMessageW(ptr %hwnd, i32 177, i64 0, i64 -1) ; EM_SETSEL 0,-1
+  ret i64 0
 k_char:
   %is_e = icmp eq i64 %wp, 27
   %is_r = icmp eq i64 %wp, 13
   %is_t = icmp eq i64 %wp, 9
+  %is_ca = icmp eq i64 %wp, 1
   %a = or i1 %is_e, %is_r
-  %sw = or i1 %a, %is_t
+  %b = or i1 %is_t, %is_ca
+  %sw = or i1 %a, %b
   br i1 %sw, label %ret0, label %orig
 k_setfocus:
   store i32 0, ptr @g_sfocus, align 4
-  store i32 0, ptr @g_dd_open, align 4
+  call void @settings_close_dropdown()
   call void @invalidate_settings()
   br label %orig
 k_killfocus:
@@ -1114,6 +1138,7 @@ entry:
     i32 675, label %s_mouseleave
     i32 513, label %s_lbuttondown
     i32 514, label %s_lbuttonup
+    i32 533, label %s_capturechanged
     i32 256, label %s_keydown
     i32 736, label %s_dpichanged
     i32 16,  label %s_close
@@ -1141,8 +1166,10 @@ s_setcursor:
   br i1 %is_cl, label %cur_cl, label %def
 cur_cl:
   %hv = load i32, ptr @g_shover, align 4
+  %is_kb = icmp eq i32 %hv, 9
   %is_b = icmp sgt i32 %hv, 0
-  %cid = select i1 %is_b, i64 32649, i64 32512
+  %cid0 = select i1 %is_b, i64 32649, i64 32512 ; IDC_HAND : IDC_ARROW
+  %cid = select i1 %is_kb, i64 32513, i64 %cid0 ; IDC_IBEAM for key_box
   %cid_p = inttoptr i64 %cid to ptr
   %c = call ptr @LoadCursorW(ptr null, ptr %cid_p)
   %sc = call ptr @SetCursor(ptr %c)
@@ -1220,11 +1247,20 @@ pick_opt:
   call void @settings_activate(i32 %hit)
   ret i64 0
 close_dd_only:
-  store i32 0, ptr @g_dd_open, align 4
+  call void @settings_close_dropdown()
   call void @invalidate_settings()
   ret i64 0
 
 chk_hit:
+  %is_kb_c = icmp eq i32 %hit, 9
+  br i1 %is_kb_c, label %focus_key_edit, label %chk_bg
+focus_key_edit:
+  %ke_c = load ptr, ptr @g_key_edit, align 8
+  %sf_ke = call ptr @SetFocus(ptr %ke_c)
+  store i32 0, ptr @g_sfocus, align 4
+  call void @invalidate_settings()
+  ret i64 0
+chk_bg:
   %is_bg = icmp eq i32 %hit, 0
   br i1 %is_bg, label %start_drag, label %start_pr
 start_drag:
@@ -1261,6 +1297,15 @@ act:
   call void @settings_activate(i32 %pr)
   ret i64 0
 
+s_capturechanged:
+  %pr_cc = load i32, ptr @g_spress, align 4
+  %had_cc = icmp ne i32 %pr_cc, 0
+  br i1 %had_cc, label %clr_scc, label %ret0
+clr_scc:
+  store i32 0, ptr @g_spress, align 4
+  call void @invalidate_settings()
+  ret i64 0
+
 s_keydown:
   switch i64 %wp, label %def [
     i64 27, label %sk_esc
@@ -1275,14 +1320,14 @@ sk_esc:
   %is_dde = icmp ne i32 %dd_e, 0
   br i1 %is_dde, label %close_dd_e, label %do_can_e
 close_dd_e:
-  store i32 0, ptr @g_dd_open, align 4
+  call void @settings_close_dropdown()
   call void @invalidate_settings()
   ret i64 0
 do_can_e:
   call void @app_on_settings_cancel()
   ret i64 0
 sk_tab:
-  store i32 0, ptr @g_dd_open, align 4
+  call void @settings_close_dropdown()
   %sh = call i32 @plat_key_is_down(i32 16)
   call void @settings_advance_focus(i32 %sh)
   ret i64 0
@@ -1318,9 +1363,14 @@ step_dd_dn:
   ret i64 0
 
 s_dpichanged:
+  call void @settings_close_dropdown()
   %ndpi_i = and i64 %wp, 65535
   %ndpi = trunc i64 %ndpi_i to i32
   store i32 %ndpi, ptr @g_set_dpi, align 4
+  %in_sh = load i32, ptr @g_set_in_show, align 4
+  %is_in_sh = icmp ne i32 %in_sh, 0
+  br i1 %is_in_sh, label %ret0, label %s_dpi_apply
+s_dpi_apply:
   %sug = inttoptr i64 %lp to ptr
   %sl = load i32, ptr %sug, align 4
   %stp = getelementptr %struct.Rect, ptr %sug, i64 0, i32 1
@@ -1391,6 +1441,7 @@ mk_edit:
   %ke_ok = icmp ne ptr %ke, null
   br i1 %ke_ok, label %sub_ke, label %ret1
 sub_ke:
+  %lt_k = call i64 @SendMessageW(ptr %ke, i32 197, i64 255, i64 0) ; EM_SETLIMITTEXT 255
   %kp_i = ptrtoint ptr @key_edit_proc to i64
   %oke = call i64 @SetWindowLongPtrW(ptr %ke, i32 -4, i64 %kp_i)
   %oke_p = inttoptr i64 %oke to ptr
@@ -1400,6 +1451,11 @@ ret1:
   ret i32 1
 ret0:
   ret i32 0
+}
+
+define dso_local ptr @settings_win_hwnd() nounwind {
+  %h = load ptr, ptr @g_set_hwnd, align 8
+  ret ptr %h
 }
 
 define dso_local i32 @settings_win_is_visible() nounwind {
@@ -1448,9 +1504,10 @@ entry:
   %has = icmp ne ptr %sh, null
   br i1 %has, label %show, label %done
 show:
+  %iface_cl = call i32 @lml_iclamp(i32 %iface_idx, i32 0, i32 2)
   store i32 %free_api, ptr @g_free_api, align 4
   store i32 %launch_startup, ptr @g_launch_startup, align 4
-  store i32 %iface_idx, ptr @g_iface_idx, align 4
+  store i32 %iface_cl, ptr @g_iface_idx, align 4
   store i32 0, ptr @g_dd_open, align 4
   store i32 0, ptr @g_shover, align 4
   store i32 0, ptr @g_spress, align 4
@@ -1461,6 +1518,7 @@ show:
   %kn = call i32 @lml_utf8_to_utf16_buf(ptr %api_key_u8, i32 %klen, ptr %kw, i32 256)
   %ke = load ptr, ptr @g_key_edit, align 8
   %st = call i32 @SetWindowTextW(ptr %ke, ptr %kw)
+  call void @secure_zero_mem(ptr %kw, i64 512)
 
   ; Update localized title
   %lang = call i32 @i18n_current()
@@ -1472,7 +1530,7 @@ show:
   %sfp = getelementptr %struct.WorkArea, ptr %wa, i64 0, i32 4
   %sf_wa = load float, ptr %sfp, align 4
   %dpi0 = fmul float %sf_wa, 9.600000e+01
-  %dpi_i = call i32 @lml_round_i32(float %dpi0)
+  %dpi_i = call i32 @lml_round_f32_to_i32_saturating(float %dpi0)
   %dpi_cl = call i32 @lml_iclamp(i32 %dpi_i, i32 96, i32 384)
   store i32 %dpi_cl, ptr @g_set_dpi, align 4
 
@@ -1484,8 +1542,10 @@ show:
 
   %dk = load i32, ptr @g_set_dark, align 4
   call void @set_apply_dwm(ptr %sh, i32 %dk)
+  store i32 1, ptr @g_set_in_show, align 4
   %sp1 = call i32 @SetWindowPos(ptr %sh, ptr inttoptr (i64 -1 to ptr), i32 %px, i32 %py, i32 %pw, i32 %ph_i, i32 32)
   %sw = call i32 @ShowWindow(ptr %sh, i32 5)
+  store i32 0, ptr @g_set_in_show, align 4
   store i32 1, ptr @g_set_visible, align 4
 
   %dpi2 = call i32 @GetDpiForWindow(ptr %sh)
@@ -1493,7 +1553,8 @@ show:
   %d_fin = select i1 %d2_ok, i32 %dpi2, i32 %dpi_cl
   store i32 %d_fin, ptr @g_set_dpi, align 4
 
-  call void @settings_ensure_layout(i32 %pw, i32 %ph_i, i32 %d_fin)
+  store i32 -1, ptr @g_slayout_lang, align 4
+  call void @settings_sync_layout_now()
   call void @sync_key_edit_bounds()
   %fg = call i32 @plat_bring_to_foreground(ptr %sh)
   %sf = call ptr @SetFocus(ptr %ke)
@@ -1515,6 +1576,17 @@ entry:
 do_hide:
   store i32 0, ptr @g_set_visible, align 4
   store i32 0, ptr @g_dd_open, align 4
+  store i32 0, ptr @g_shover, align 4
+  store i32 0, ptr @g_spress, align 4
+  store i32 0, ptr @g_sfocus, align 4
+  store i32 0, ptr @g_stracking, align 4
+  %ke = load ptr, ptr @g_key_edit, align 8
+  %has_ke = icmp ne ptr %ke, null
+  br i1 %has_ke, label %clr_ke, label %hide_w
+clr_ke:
+  %ct = call i32 @SetWindowTextW(ptr %ke, ptr @w_empty)
+  br label %hide_w
+hide_w:
   %hw = call i32 @ShowWindow(ptr %sh, i32 0)
   br label %done
 done:

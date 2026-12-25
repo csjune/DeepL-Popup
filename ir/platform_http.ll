@@ -26,6 +26,7 @@
 %struct.TranslateJob = type { i64, i32, i32, [16 x i8], [256 x i8], ptr } ; serial, use_free, allow_switch, target_code, api_key, source_text_w (heap copy)
 %struct.LanguagesJob = type { i64, i32, [256 x i8] } ; serial, use_free, api_key
 %struct.ReplaceJob = type { i64, ptr, ptr, %struct.PopupAnchor, ptr } ; serial, owner_hwnd, source_hwnd, anchor, text_w (heap copy)
+%struct.HotkeyInit = type { ptr, i32, i32, i32, i32, i32 } ; ready_ev, refcount, ok, err_code, tid, cancelled
 
 ; Callback to tray host (defined in tray_main.ll, stubbed in test_runner.ll)
 declare void @app_post_msg(i32, i64, i64)
@@ -33,35 +34,34 @@ declare void @app_post_msg(i32, i64, i64)
 ; Runtime, i18n & JSON imports
 declare ptr @memset(ptr, i32, i64)
 declare ptr @memcpy(ptr, ptr, i64)
-declare ptr @memmove(ptr, ptr, i64)
 declare ptr @lml_alloc_zero(i64)
 declare void @lml_free(ptr)
 declare void @lml_buf_init(ptr)
 declare void @lml_buf_free(ptr)
-declare i32 @lml_buf_push_bytes(ptr, ptr, i32)
-declare i64 @lml_pack_point(i32, i32)
 declare i32 @lml_str_len(ptr)
 declare i32 @lml_str_copy(ptr, i32, ptr)
 declare i32 @lml_wstr_len(ptr)
 declare i32 @lml_wstr_copy(ptr, i32, ptr)
 declare i32 @lml_wstr_append(ptr, i32, ptr)
-declare i32 @lml_wstr_from_u32(ptr, i32, i32)
+declare i32 @lml_wstr_format_u32_dec(ptr, i32, i32)
 declare i32 @lml_wstr_is_blank(ptr)
+declare void @lml_wstr_trim_inplace(ptr)
 declare i32 @lml_utf8_to_utf16_buf(ptr, i32, ptr, i32)
 declare ptr @lml_utf8_to_utf16_alloc(ptr, i32)
 declare ptr @lml_utf16_to_utf8_alloc(ptr, ptr)
 declare i32 @i18n_current()
 declare i32 @msg_format_w(i32, i32, ptr, ptr, i32, ptr, i32)
 declare i32 @settings_is_valid_api_key(ptr)
+declare void @secure_zero_mem(ptr, i64)
 declare i32 @json_build_translate_request(ptr, ptr, i32, ptr)
 declare i32 @json_parse_translate_response(ptr, i32, ptr, ptr, i32)
 declare i32 @json_parse_languages_response(ptr, i32, ptr, i32)
 declare i32 @json_parse_error_message(ptr, i32, ptr, i32)
 
-; lml/win & lml/http imports
+; lml-ext/win & lml/http imports
 declare i32 @lml_single_instance_acquire(ptr, ptr)
 declare void @lml_enable_per_monitor_dpi()
-declare void @lml_icon_sizes(ptr, ptr)
+declare void @lml_win_system_icon_sizes_px(ptr, ptr)
 declare void @lml_work_area_for_point(i32, i32, ptr)
 declare i32 @lml_key_is_down(i32)
 declare i32 @lml_cursor_in_rect(ptr)
@@ -72,49 +72,33 @@ declare i32 @lml_theme_system_dark()
 declare void @lml_theme_set_menu_dark(i32)
 declare i32 @lml_startup_is_enabled(ptr)
 declare i32 @lml_startup_set_enabled(ptr, i32)
-declare i32 @lml_http_request(ptr, ptr, ptr, ptr, i16, i32, ptr, ptr, ptr, i32, i32, ptr, ptr, ptr)
+declare i32 @lml_http_request_w(ptr, ptr, ptr, ptr, i16, i32, ptr, ptr, ptr, i32, i32, ptr, ptr, ptr)
 
-; Win32 imports (kernel32, user32, advapi32, shcore, winhttp)
+; Win32 imports (kernel32, user32, advapi32)
 declare dllimport i32 @GetLastError()
 declare dllimport i16 @GetUserDefaultUILanguage()
 declare dllimport i64 @GetTickCount64()
 declare dllimport void @Sleep(i32)
-declare dllimport ptr @GetCurrentProcess()
 declare dllimport i32 @GetCurrentThreadId()
-declare dllimport i32 @SetProcessWorkingSetSize(ptr, i64, i64)
-declare dllimport i32 @GetModuleFileNameW(ptr, ptr, i32)
-declare dllimport ptr @LoadLibraryW(ptr)
-declare dllimport ptr @GetProcAddress(ptr, ptr)
 declare dllimport ptr @CreateThread(ptr, i64, ptr, ptr, i32, ptr)
 declare dllimport ptr @CreateEventW(ptr, i32, i32, ptr)
 declare dllimport i32 @SetEvent(ptr)
 declare dllimport i32 @WaitForSingleObject(ptr, i32)
 declare dllimport i32 @CloseHandle(ptr)
-declare dllimport ptr @CreateMutexW(ptr, i32, ptr)
 declare dllimport ptr @GlobalAlloc(i32, i64)
 declare dllimport ptr @GlobalLock(ptr)
 declare dllimport i32 @GlobalUnlock(ptr)
 declare dllimport i64 @GlobalSize(ptr)
 declare dllimport ptr @GlobalFree(ptr)
 
-declare dllimport i32 @SetProcessDpiAwarenessContext(ptr)
-declare dllimport i32 @GetDpiForSystem()
-declare dllimport i32 @GetSystemMetricsForDpi(i32, i32)
-declare dllimport i32 @GetDpiForMonitor(ptr, i32, ptr, ptr)
 declare dllimport i32 @GetCursorPos(ptr)
-declare dllimport ptr @MonitorFromPoint(i64, i32)
-declare dllimport i32 @GetMonitorInfoW(ptr, ptr)
 declare dllimport ptr @GetForegroundWindow()
 declare dllimport i32 @IsWindow(ptr)
-declare dllimport i32 @GetWindowThreadProcessId(ptr, ptr)
-declare dllimport i32 @AttachThreadInput(i32, i32, i32)
-declare dllimport i32 @BringWindowToTop(ptr)
-declare dllimport i32 @SetForegroundWindow(ptr)
-declare dllimport i16 @GetAsyncKeyState(i32)
 declare dllimport i32 @SendInput(i32, ptr, i32)
 declare dllimport i32 @RegisterHotKey(ptr, i32, i32, i32)
 declare dllimport i32 @UnregisterHotKey(ptr, i32)
 declare dllimport i32 @GetMessageW(ptr, ptr, i32, i32)
+declare dllimport i32 @PeekMessageW(ptr, ptr, i32, i32, i32)
 declare dllimport i32 @PostThreadMessageW(i32, i32, i64, i64)
 declare dllimport i32 @GetClipboardSequenceNumber()
 declare dllimport i32 @OpenClipboard(ptr)
@@ -123,24 +107,9 @@ declare dllimport i32 @EmptyClipboard()
 declare dllimport ptr @GetClipboardData(i32)
 declare dllimport ptr @SetClipboardData(i32, ptr)
 
-declare dllimport i32 @RegGetValueW(ptr, ptr, ptr, i32, ptr, ptr, ptr)
-declare dllimport i32 @RegSetKeyValueW(ptr, ptr, ptr, i32, ptr, i32)
-declare dllimport i32 @RegDeleteKeyValueW(ptr, ptr, ptr)
 declare dllimport i32 @RegOpenKeyExW(ptr, ptr, i32, i32, ptr)
 declare dllimport i32 @RegNotifyChangeKeyValue(ptr, i32, i32, ptr, i32)
 declare dllimport i32 @RegCloseKey(ptr)
-
-declare dllimport ptr @WinHttpOpen(ptr, i32, ptr, ptr, i32)
-declare dllimport i32 @WinHttpSetTimeouts(ptr, i32, i32, i32, i32)
-declare dllimport ptr @WinHttpConnect(ptr, ptr, i16, i32)
-declare dllimport ptr @WinHttpOpenRequest(ptr, ptr, ptr, ptr, ptr, ptr, i32)
-declare dllimport i32 @WinHttpAddRequestHeaders(ptr, ptr, i32, i32)
-declare dllimport i32 @WinHttpSendRequest(ptr, ptr, i32, ptr, i32, i32, i64)
-declare dllimport i32 @WinHttpReceiveResponse(ptr, ptr)
-declare dllimport i32 @WinHttpQueryHeaders(ptr, i32, ptr, ptr, ptr, ptr)
-declare dllimport i32 @WinHttpQueryDataAvailable(ptr, ptr)
-declare dllimport i32 @WinHttpReadData(ptr, ptr, i32, ptr)
-declare dllimport i32 @WinHttpCloseHandle(ptr)
 
 ; ============================================================================
 ; Constants & Globals
@@ -152,7 +121,7 @@ declare dllimport i32 @WinHttpCloseHandle(ptr)
 @w_err_pfx = private unnamed_addr constant [7 x i16] [i16 69, i16 114, i16 114, i16 111, i16 114, i16 32, i16 0], align 2
 
 ; WinHTTP UTF-16 constants
-@w_ua = private unnamed_addr constant [18 x i16] [i16 68, i16 101, i16 101, i16 112, i16 76, i16 45, i16 80, i16 111, i16 112, i16 117, i16 112, i16 47, i16 48, i16 46, i16 51, i16 46, i16 48, i16 0], align 2 ; "DeepL-Popup/0.3.0"
+@w_ua = private unnamed_addr constant [18 x i16] [i16 68, i16 101, i16 101, i16 112, i16 76, i16 45, i16 80, i16 111, i16 112, i16 117, i16 112, i16 47, i16 48, i16 46, i16 52, i16 46, i16 48, i16 0], align 2 ; "DeepL-Popup/0.4.0"
 @w_host_free = private unnamed_addr constant [19 x i16] [i16 97, i16 112, i16 105, i16 45, i16 102, i16 114, i16 101, i16 101, i16 46, i16 100, i16 101, i16 101, i16 112, i16 108, i16 46, i16 99, i16 111, i16 109, i16 0], align 2 ; "api-free.deepl.com"
 @w_host_pro = private unnamed_addr constant [14 x i16] [i16 97, i16 112, i16 105, i16 46, i16 100, i16 101, i16 101, i16 112, i16 108, i16 46, i16 99, i16 111, i16 109, i16 0], align 2 ; "api.deepl.com"
 @w_verb_post = private unnamed_addr constant [5 x i16] [i16 80, i16 79, i16 83, i16 84, i16 0], align 2
@@ -169,20 +138,29 @@ declare dllimport i32 @WinHttpCloseHandle(ptr)
 ; Hotkey listener state
 @g_hk_thread = internal global ptr null, align 8
 @g_hk_tid = internal global i32 0, align 4
-@g_hk_ready_ev = internal global ptr null, align 8
-@g_hk_ok = internal global i32 0, align 4
-@g_hk_err_code = internal global i32 0, align 4
 
 ; ============================================================================
-; Single Instance, DPI, Monitor, Working Set (delegated to lml/win)
+; Single Instance, DPI, Monitor, Working Set (delegated to lml-ext/win)
 ; ============================================================================
+
+define dso_local i32 @plat_system_is_korean() nounwind {
+entry:
+  %lid = call i16 @GetUserDefaultUILanguage()
+  %prim = and i16 %lid, 1023 ; primary LANGID (low 10 bits)
+  %is_ko = icmp eq i16 %prim, 18 ; LANG_KOREAN = 0x12
+  %r = zext i1 %is_ko to i32
+  ret i32 %r
+}
+
+define dso_local i32 @plat_is_linux() nounwind {
+entry:
+  ret i32 0
+}
 
 define dso_local i32 @plat_single_instance_acquire() nounwind {
 entry:
   %r = call i32 @lml_single_instance_acquire(ptr @w_mutex_name, ptr @g_instance_mutex)
-  %is_dup = icmp eq i32 %r, 0
-  %res = select i1 %is_dup, i32 0, i32 1
-  ret i32 %res
+  ret i32 %r
 }
 
 define dso_local void @plat_enable_dpi() nounwind {
@@ -194,7 +172,7 @@ entry:
 define dso_local i32 @plat_small_icon_size() nounwind {
 entry:
   %sm = alloca i32, align 4
-  call void @lml_icon_sizes(ptr %sm, ptr null)
+  call void @lml_win_system_icon_sizes_px(ptr %sm, ptr null)
   %sz = load i32, ptr %sm, align 4
   ret i32 %sz
 }
@@ -265,7 +243,7 @@ entry:
 }
 
 ; ============================================================================
-; Theme Detection, uxtheme Dark Menu (lml/win) & Watcher Thread
+; Theme Detection, uxtheme Dark Menu (lml-ext/win) & Watcher Thread
 ; ============================================================================
 
 define dso_local i32 @plat_apps_dark_mode() nounwind {
@@ -290,8 +268,8 @@ define internal i32 @theme_watcher_proc(ptr %param) nounwind {
 entry:
   %key = alloca ptr, align 8
   store ptr null, ptr %key, align 8
-  ; KEY_NOTIFY = 0x10
-  %r = call i32 @RegOpenKeyExW(ptr inttoptr (i64 2147483649 to ptr), ptr @w_personalize, i32 0, i32 16, ptr %key)
+  ; HKEY_CURRENT_USER = 0xFFFFFFFF80000001 (-2147483647), KEY_NOTIFY = 0x10
+  %r = call i32 @RegOpenKeyExW(ptr inttoptr (i64 -2147483647 to ptr), ptr @w_personalize, i32 0, i32 16, ptr %key)
   %ok = icmp eq i32 %r, 0
   br i1 %ok, label %loop, label %ret0
 loop:
@@ -322,7 +300,7 @@ done:
 }
 
 ; ============================================================================
-; Launch at Windows Startup (delegated to lml/win)
+; Launch at Windows Startup (delegated to lml-ext/win)
 ; ============================================================================
 
 define dso_local i32 @plat_launch_at_startup() nounwind {
@@ -348,15 +326,15 @@ fail:
 ; Clipboard, SendInput, Selection Capture & Replace
 ; ============================================================================
 
-define internal void @fmt_err_num(i32 %code, ptr %out_w, i32 %cap) nounwind {
+define internal void @fmt_err_num(i32 %code, ptr %out_w, i32 %cap) noinline nounwind {
   %num = alloca [16 x i16], align 2
   %a = call i32 @lml_wstr_copy(ptr %out_w, i32 %cap, ptr @w_err_pfx)
-  %b = call i32 @lml_wstr_from_u32(ptr %num, i32 16, i32 %code)
+  %b = call i32 @lml_wstr_format_u32_dec(ptr %num, i32 16, i32 %code)
   %c = call i32 @lml_wstr_append(ptr %out_w, i32 %cap, ptr %num)
   ret void
 }
 
-define internal i32 @open_clipboard_retry(ptr %owner, ptr %err_w, i32 %err_cap) nounwind {
+define internal i32 @open_clipboard_retry(ptr %owner, ptr %err_w, i32 %err_cap) noinline nounwind {
 entry:
   %code_w = alloca [32 x i16], align 2
   br label %loop
@@ -383,7 +361,7 @@ ret1:
 }
 
 ; Returns heap-allocated UTF-16 string if CF_UNICODETEXT present, or null (with *out_ok = 1 if empty/no text, 0 on error).
-define internal ptr @read_clipboard_text_w(ptr %out_ok) nounwind {
+define internal ptr @read_clipboard_text_w(ptr %out_ok) noinline nounwind {
 entry:
   %dummy_err = alloca [16 x i16], align 2
   %op = call i32 @open_clipboard_retry(ptr null, ptr %dummy_err, i32 16)
@@ -446,6 +424,9 @@ err_ret:
 define dso_local i32 @plat_copy_text(ptr %owner_hwnd, ptr %text_w, ptr %err_w, i32 %err_cap) nounwind {
 entry:
   %code_w = alloca [32 x i16], align 2
+  %no_txt = icmp eq ptr %text_w, null
+  br i1 %no_txt, label %err_unavail, label %chk_own
+chk_own:
   %valid = call i32 @IsWindow(ptr %owner_hwnd)
   %is_v = icmp ne i32 %valid, 0
   br i1 %is_v, label %alloc_g, label %err_unavail
@@ -516,7 +497,7 @@ define internal void @fill_kbd_input(ptr %slot40, i16 %vk, i32 %flags) nounwind 
   ret void
 }
 
-define internal i32 @send_ctrl_shortcut(i16 %vk) nounwind {
+define internal i32 @send_ctrl_shortcut(i16 %vk) noinline nounwind {
   %in = alloca [160 x i8], align 8 ; 4 x INPUT (40 bytes each)
   %s0 = getelementptr i8, ptr %in, i64 0
   %s1 = getelementptr i8, ptr %in, i64 40
@@ -532,7 +513,7 @@ define internal i32 @send_ctrl_shortcut(i16 %vk) nounwind {
   ret i32 %r
 }
 
-define internal i32 @send_single_key(i16 %vk) nounwind {
+define internal i32 @send_single_key(i16 %vk) noinline nounwind {
   %in = alloca [80 x i8], align 8 ; 2 x INPUT
   %s0 = getelementptr i8, ptr %in, i64 0
   %s1 = getelementptr i8, ptr %in, i64 40
@@ -542,6 +523,19 @@ define internal i32 @send_single_key(i16 %vk) nounwind {
   %ok = icmp eq i32 %sent, 2
   %r = zext i1 %ok to i32
   ret i32 %r
+}
+
+define internal i32 @send_ctrl_aware_key(i16 %vk) noinline nounwind {
+entry:
+  %ctrl_down = call i32 @plat_key_is_down(i32 17) ; VK_CONTROL
+  %is_cd = icmp ne i32 %ctrl_down, 0
+  br i1 %is_cd, label %only_key, label %ctrl_key
+only_key:
+  %s1 = call i32 @send_single_key(i16 %vk)
+  ret i32 %s1
+ctrl_key:
+  %s2 = call i32 @send_ctrl_shortcut(i16 %vk)
+  ret i32 %s2
 }
 
 ; Normalizes \r\n -> \n and trims whitespace into heap-allocated UTF-16 buffer.
@@ -593,54 +587,7 @@ trim:
   %end64 = sext i32 %o to i64
   %ep = getelementptr i16, ptr %out, i64 %end64
   store i16 0, ptr %ep, align 2
-  ; Trim leading/trailing whitespace
-  br label %trim_lead
-trim_lead:
-  %tl = phi i32 [ 0, %trim ], [ %tl1, %tl_adv ]
-  %tl_end = icmp sge i32 %tl, %o
-  br i1 %tl_end, label %set_empty, label %tl_chk
-tl_chk:
-  %tl64 = sext i32 %tl to i64
-  %tlp = getelementptr i16, ptr %out, i64 %tl64
-  %tc = load i16, ptr %tlp, align 2
-  %ws = icmp ule i16 %tc, 32
-  br i1 %ws, label %tl_adv, label %trim_tail_init
-tl_adv:
-  %tl1 = add i32 %tl, 1
-  br label %trim_lead
-set_empty:
-  store i16 0, ptr %out, align 2
-  ret ptr %out
-trim_tail_init:
-  br label %trim_tail
-trim_tail:
-  %tt = phi i32 [ %o, %trim_tail_init ], [ %tt_prev, %tt_step ]
-  %tt_done = icmp sle i32 %tt, %tl
-  br i1 %tt_done, label %finish_trim, label %tt_chk
-tt_chk:
-  %tt_prev = sub i32 %tt, 1
-  %tt64 = sext i32 %tt_prev to i64
-  %ttp = getelementptr i16, ptr %out, i64 %tt64
-  %ttc = load i16, ptr %ttp, align 2
-  %tws = icmp ule i16 %ttc, 32
-  br i1 %tws, label %tt_step, label %finish_trim
-tt_step:
-  br label %trim_tail
-finish_trim:
-  %new_len = sub i32 %tt, %tl
-  %need_mv = icmp sgt i32 %tl, 0
-  br i1 %need_mv, label %do_mv, label %nul_fin
-do_mv:
-  %tl64_mv = sext i32 %tl to i64
-  %src_p = getelementptr i16, ptr %out, i64 %tl64_mv
-  %nl_mv = sext i32 %new_len to i64
-  %mv_b = mul i64 %nl_mv, 2
-  %m = call ptr @memmove(ptr %out, ptr %src_p, i64 %mv_b)
-  br label %nul_fin
-nul_fin:
-  %nl64 = sext i32 %new_len to i64
-  %fp = getelementptr i16, ptr %out, i64 %nl64
-  store i16 0, ptr %fp, align 2
+  call void @lml_wstr_trim_inplace(ptr %out)
   ret ptr %out
 ret_null:
   ret ptr null
@@ -741,17 +688,7 @@ rel_sleep:
   br label %rel_loop
 
 send_c:
-  %ctrl_down = call i32 @plat_key_is_down(i32 17)
-  %is_cd = icmp ne i32 %ctrl_down, 0
-  br i1 %is_cd, label %send_only_c, label %send_ctrl_c
-send_only_c:
-  %s1 = call i32 @send_single_key(i16 67) ; 'C'
-  br label %after_send
-send_ctrl_c:
-  %s2 = call i32 @send_ctrl_shortcut(i16 67)
-  br label %after_send
-after_send:
-  %sent = phi i32 [ %s1, %send_only_c ], [ %s2, %send_ctrl_c ]
+  %sent = call i32 @send_ctrl_aware_key(i16 67) ; 'C'
   %sent_ok = icmp ne i32 %sent, 0
   br i1 %sent_ok, label %wait_cb, label %err_kbd
 err_kbd:
@@ -807,27 +744,60 @@ ok:
   ret void
 }
 
+define internal void @hotkey_init_release(ptr %ctx) nounwind {
+entry:
+  %p_rc = getelementptr %struct.HotkeyInit, ptr %ctx, i32 0, i32 1
+  %prev = atomicrmw sub ptr %p_rc, i32 1 acq_rel
+  %last = icmp eq i32 %prev, 1
+  br i1 %last, label %free_it, label %done
+free_it:
+  %p_ev = getelementptr %struct.HotkeyInit, ptr %ctx, i32 0, i32 0
+  %ev = load ptr, ptr %p_ev, align 8
+  %has_ev = icmp ne ptr %ev, null
+  br i1 %has_ev, label %cl_ev, label %do_free
+cl_ev:
+  %c = call i32 @CloseHandle(ptr %ev)
+  br label %do_free
+do_free:
+  call void @lml_free(ptr %ctx)
+  br label %done
+done:
+  ret void
+}
+
 ; Hotkey listener thread (Ctrl+F9, MOD_CONTROL|MOD_NOREPEAT=0x4002, VK_F9=0x78)
-define internal i32 @hotkey_thread_proc(ptr %param) nounwind {
+define internal i32 @hotkey_thread_proc(ptr %ctx) nounwind {
 entry:
   %msg = alloca [48 x i8], align 8
+  %p_ev = getelementptr %struct.HotkeyInit, ptr %ctx, i32 0, i32 0
+  %p_ok = getelementptr %struct.HotkeyInit, ptr %ctx, i32 0, i32 2
+  %p_ec = getelementptr %struct.HotkeyInit, ptr %ctx, i32 0, i32 3
+  %p_tid = getelementptr %struct.HotkeyInit, ptr %ctx, i32 0, i32 4
+  %p_canc = getelementptr %struct.HotkeyInit, ptr %ctx, i32 0, i32 5
+  ; Force thread message queue creation before signalling readiness so PostThreadMessageW never drops WM_QUIT
+  %pmq = call i32 @PeekMessageW(ptr %msg, ptr null, i32 1024, i32 1024, i32 0)
   %tid = call i32 @GetCurrentThreadId()
-  store i32 %tid, ptr @g_hk_tid, align 4
+  store i32 %tid, ptr %p_tid, align 4
   %reg = call i32 @RegisterHotKey(ptr null, i32 17488, i32 16386, i32 120) ; 0x4450
   %ok = icmp ne i32 %reg, 0
   br i1 %ok, label %reg_ok, label %reg_fail
 reg_fail:
   %le = call i32 @GetLastError()
-  store i32 0, ptr @g_hk_ok, align 4
-  store i32 %le, ptr @g_hk_err_code, align 4
-  %ev0 = load ptr, ptr @g_hk_ready_ev, align 8
+  store i32 0, ptr %p_ok, align 4
+  store i32 %le, ptr %p_ec, align 4
+  %ev0 = load ptr, ptr %p_ev, align 8
   %s0 = call i32 @SetEvent(ptr %ev0)
+  call void @hotkey_init_release(ptr %ctx)
   ret i32 0
 reg_ok:
-  store i32 1, ptr @g_hk_ok, align 4
-  %ev1 = load ptr, ptr @g_hk_ready_ev, align 8
+  store i32 1, ptr %p_ok, align 4
+  ; 3-state atomic handoff: 0=pending, 1=caller_cancelled, 2=worker_committed
+  %prev_st = atomicrmw xchg ptr %p_canc, i32 2 acq_rel, align 4
+  %ev1 = load ptr, ptr %p_ev, align 8
   %s1 = call i32 @SetEvent(ptr %ev1)
-  br label %loop
+  call void @hotkey_init_release(ptr %ctx)
+  %is_canc = icmp eq i32 %prev_st, 1
+  br i1 %is_canc, label %cleanup, label %loop
 loop:
   %gm = call i32 @GetMessageW(ptr %msg, ptr null, i32 0, i32 0)
   %cont = icmp sgt i32 %gm, 0
@@ -860,44 +830,80 @@ cleanup:
 define dso_local i32 @plat_start_hotkey_listener(ptr %err_w, i32 %err_cap) nounwind {
 entry:
   %code_w = alloca [32 x i16], align 2
-  store i32 0, ptr @g_hk_ok, align 4
-  store i32 0, ptr @g_hk_err_code, align 4
+  %ctx = call ptr @lml_alloc_zero(i64 32)
+  %ctx_ok = icmp ne ptr %ctx, null
+  br i1 %ctx_ok, label %mk_ev, label %err_oom
+err_oom:
+  call void @fmt_err_num(i32 14, ptr %code_w, i32 32)
+  %l_o = call i32 @i18n_current()
+  %m_o = call i32 @msg_format_w(i32 34, i32 %l_o, ptr %code_w, ptr null, i32 0, ptr %err_w, i32 %err_cap)
+  ret i32 0
+mk_ev:
   %ev = call ptr @CreateEventW(ptr null, i32 1, i32 0, ptr null)
-  store ptr %ev, ptr @g_hk_ready_ev, align 8
-  %thr = call ptr @CreateThread(ptr null, i64 0, ptr @hotkey_thread_proc, ptr null, i32 0, ptr null)
+  %ev_ok = icmp ne ptr %ev, null
+  br i1 %ev_ok, label %mk_thr, label %err_ev
+err_ev:
+  %le_e = call i32 @GetLastError()
+  call void @lml_free(ptr %ctx)
+  call void @fmt_err_num(i32 %le_e, ptr %code_w, i32 32)
+  %l_e = call i32 @i18n_current()
+  %m_e = call i32 @msg_format_w(i32 34, i32 %l_e, ptr %code_w, ptr null, i32 0, ptr %err_w, i32 %err_cap)
+  ret i32 0
+mk_thr:
+  %p_ev = getelementptr %struct.HotkeyInit, ptr %ctx, i32 0, i32 0
+  %p_rc = getelementptr %struct.HotkeyInit, ptr %ctx, i32 0, i32 1
+  %p_ok = getelementptr %struct.HotkeyInit, ptr %ctx, i32 0, i32 2
+  %p_ec = getelementptr %struct.HotkeyInit, ptr %ctx, i32 0, i32 3
+  %p_tid = getelementptr %struct.HotkeyInit, ptr %ctx, i32 0, i32 4
+  %p_canc = getelementptr %struct.HotkeyInit, ptr %ctx, i32 0, i32 5
+  store ptr %ev, ptr %p_ev, align 8
+  store i32 2, ptr %p_rc, align 4
+  %thr = call ptr @CreateThread(ptr null, i64 0, ptr @hotkey_thread_proc, ptr %ctx, i32 0, ptr null)
   %t_ok = icmp ne ptr %thr, null
   br i1 %t_ok, label %wait_ready, label %err_thr
 err_thr:
   %le0 = call i32 @GetLastError()
   %c0 = call i32 @CloseHandle(ptr %ev)
-  store ptr null, ptr @g_hk_ready_ev, align 8
+  call void @lml_free(ptr %ctx)
   call void @fmt_err_num(i32 %le0, ptr %code_w, i32 32)
   %l0 = call i32 @i18n_current()
   %m0 = call i32 @msg_format_w(i32 34, i32 %l0, ptr %code_w, ptr null, i32 0, ptr %err_w, i32 %err_cap)
   ret i32 0
 wait_ready:
   %wr = call i32 @WaitForSingleObject(ptr %ev, i32 3000)
-  %c1 = call i32 @CloseHandle(ptr %ev)
-  store ptr null, ptr @g_hk_ready_ev, align 8
   %w_ok = icmp eq i32 %wr, 0
   br i1 %w_ok, label %chk_ok, label %err_init
 err_init:
+  %prev_c = atomicrmw xchg ptr %p_canc, i32 1 acq_rel, align 4
+  %was_comm = icmp eq i32 %prev_c, 2
+  br i1 %was_comm, label %err_init_quit, label %err_init_fin
+err_init_quit:
+  %hk_tid_to = load i32, ptr %p_tid, align 4
+  %pm_to = call i32 @PostThreadMessageW(i32 %hk_tid_to, i32 18, i64 0, i64 0) ; WM_QUIT
+  %jw_to = call i32 @WaitForSingleObject(ptr %thr, i32 1000)
+  br label %err_init_fin
+err_init_fin:
+  call void @hotkey_init_release(ptr %ctx)
+  %ct_to = call i32 @CloseHandle(ptr %thr)
   call void @fmt_err_num(i32 %wr, ptr %code_w, i32 32)
   %l1 = call i32 @i18n_current()
   %m1 = call i32 @msg_format_w(i32 35, i32 %l1, ptr %code_w, ptr null, i32 0, ptr %err_w, i32 %err_cap)
   ret i32 0
 chk_ok:
-  %hk_ok = load i32, ptr @g_hk_ok, align 4
+  %hk_ok = load i32, ptr %p_ok, align 4
+  %hk_ec = load i32, ptr %p_ec, align 4
+  %hk_tid = load i32, ptr %p_tid, align 4
+  call void @hotkey_init_release(ptr %ctx)
   %is_ok = icmp ne i32 %hk_ok, 0
   br i1 %is_ok, label %store_thr, label %err_reg
 store_thr:
+  store i32 %hk_tid, ptr @g_hk_tid, align 4
   store ptr %thr, ptr @g_hk_thread, align 8
   ret i32 1
 err_reg:
   %jw = call i32 @WaitForSingleObject(ptr %thr, i32 1000)
   %ct = call i32 @CloseHandle(ptr %thr)
-  %ec = load i32, ptr @g_hk_err_code, align 4
-  call void @fmt_err_num(i32 %ec, ptr %code_w, i32 32)
+  call void @fmt_err_num(i32 %hk_ec, ptr %code_w, i32 32)
   %l2 = call i32 @i18n_current()
   %m2 = call i32 @msg_format_w(i32 33, i32 %l2, ptr %code_w, ptr null, i32 0, ptr %err_w, i32 %err_cap)
   ret i32 0
@@ -914,6 +920,7 @@ stop:
   %w = call i32 @WaitForSingleObject(ptr %thr, i32 2000)
   %c = call i32 @CloseHandle(ptr %thr)
   store ptr null, ptr @g_hk_thread, align 8
+  store i32 0, ptr @g_hk_tid, align 4
   br label %done
 done:
   ret void
@@ -950,13 +957,32 @@ err_unreach:
   %m2 = call i32 @msg_format_w(i32 22, i32 %l2, ptr null, ptr null, i32 0, ptr %err_w, i32 %err_cap)
   ret i32 0
 paste:
+  %t0 = call i64 @GetTickCount64()
   call void @Sleep(i32 90)
-  %sv = call i32 @send_ctrl_shortcut(i16 86) ; 'V'
+  %dl_rel = add i64 %t0, 500
+  br label %rel_loop
+rel_loop:
+  %now = call i64 @GetTickCount64()
+  %exp = icmp uge i64 %now, %dl_rel
+  br i1 %exp, label %do_paste, label %chk_rel
+chk_rel:
+  %kd_c = call i32 @plat_key_is_down(i32 17) ; VK_CONTROL
+  %kd_r = call i32 @plat_key_is_down(i32 82) ; 'R'
+  %kd_e = call i32 @plat_key_is_down(i32 13) ; VK_RETURN
+  %k12 = or i32 %kd_c, %kd_r
+  %k123 = or i32 %k12, %kd_e
+  %held = icmp ne i32 %k123, 0
+  br i1 %held, label %rel_sleep, label %do_paste
+rel_sleep:
+  call void @Sleep(i32 8)
+  br label %rel_loop
+do_paste:
+  %sv = call i32 @send_ctrl_aware_key(i16 86) ; 'V'
   %sv_ok = icmp ne i32 %sv, 0
   br i1 %sv_ok, label %verify, label %err_kbd
 verify:
   call void @Sleep(i32 200)
-  %sc = call i32 @send_ctrl_shortcut(i16 67) ; 'C'
+  %sc = call i32 @send_ctrl_aware_key(i16 67) ; 'C'
   %sc_ok = icmp ne i32 %sc, 0
   br i1 %sc_ok, label %read_back, label %err_kbd
 err_kbd:
@@ -1004,7 +1030,9 @@ add_ct:
   %h3 = call i32 @lml_wstr_append(ptr %hdr_w, i32 384, ptr @w_hdr_ct_json)
   br label %do_req
 do_req:
-  %r = call i32 @lml_http_request(ptr @g_http_sess, ptr @w_ua, ptr %verb, ptr %host, i16 443, i32 1, ptr %path_w, ptr %hdr_w, ptr %req_body, i32 %req_len, i32 %recv_timeout_ms, ptr %out_body, ptr %out_status, ptr %out_win_err)
+  %r = call i32 @lml_http_request_w(ptr @g_http_sess, ptr @w_ua, ptr %verb, ptr %host, i16 443, i32 1, ptr %path_w, ptr %hdr_w, ptr %req_body, i32 %req_len, i32 %recv_timeout_ms, ptr %out_body, ptr %out_status, ptr %out_win_err)
+  call void @secure_zero_mem(ptr %hdr_w, i64 768)
+  call void @secure_zero_mem(ptr %key_w, i64 512)
   ret i32 %r
 }
 
@@ -1019,6 +1047,7 @@ entry:
   %win_err = alloca i32, align 4
   %srv_msg_u8 = alloca [512 x i8], align 1
 
+  store i32 0, ptr %u8_len, align 4
   call void @lml_buf_init(ptr %req_buf)
   call void @lml_buf_init(ptr %resp_buf)
   call void @lml_buf_init(ptr %txt_buf)
@@ -1060,6 +1089,9 @@ err_empty:
 
 conv_u8:
   %u8 = call ptr @lml_utf16_to_utf8_alloc(ptr %src_w, ptr %u8_len)
+  %u8_null = icmp eq ptr %u8, null
+  br i1 %u8_null, label %err_inv_resp, label %chk_u8_len
+chk_u8_len:
   %len = load i32, ptr %u8_len, align 4
   %too_big = icmp sgt i32 %len, 122880 ; 120 * 1024
   br i1 %too_big, label %err_big, label %chk_key
@@ -1131,6 +1163,9 @@ conv_res:
   %td = load ptr, ptr %tdp, align 8
   %tl = load i32, ptr %tlp, align 4
   %tw = call ptr @lml_utf8_to_utf16_alloc(ptr %td, i32 %tl)
+  %tw_null = icmp eq ptr %tw, null
+  br i1 %tw_null, label %err_inv_resp, label %res_ok
+res_ok:
   store i32 1, ptr %e_ok, align 4
   store ptr %tw, ptr %e_txt, align 8
   br label %post_ev
@@ -1148,12 +1183,16 @@ cleanup_no_ev:
   call void @lml_buf_free(ptr %resp_buf)
   call void @lml_buf_free(ptr %txt_buf)
   call void @lml_free(ptr %src_w)
+  call void @secure_zero_mem(ptr %p_key, i64 256)
   call void @lml_free(ptr %job)
   ret i32 0
 }
 
-define dso_local void @worker_start_translate(i64 %serial, ptr %source_w, ptr %target_code, ptr %api_key, i32 %use_free, i32 %allow_switch) nounwind {
+define dso_local i32 @worker_start_translate(i64 %serial, ptr %source_w, ptr %target_code, ptr %api_key, i32 %use_free, i32 %allow_switch) nounwind {
 entry:
+  %no_src = icmp eq ptr %source_w, null
+  br i1 %no_src, label %done, label %alloc_job
+alloc_job:
   %job = call ptr @lml_alloc_zero(i64 320)
   %ok = icmp ne ptr %job, null
   br i1 %ok, label %fill, label %done
@@ -1162,8 +1201,6 @@ fill:
   %s1 = add i32 %slen, 1
   %s1_64 = sext i32 %s1 to i64
   %sbytes = mul i64 %s1_64, 2
-  br label %alloc_src
-alloc_src:
   %sc = call ptr @lml_alloc_zero(i64 %sbytes)
   %sc_ok = icmp ne ptr %sc, null
   br i1 %sc_ok, label %spawn, label %fail_job
@@ -1186,15 +1223,16 @@ spawn:
   br i1 %h_ok, label %close_h, label %fail_both
 close_h:
   %c = call i32 @CloseHandle(ptr %h)
-  ret void
+  ret i32 1
 fail_both:
+  call void @secure_zero_mem(ptr %p_key, i64 256)
   call void @lml_free(ptr %sc)
   br label %fail_job
 fail_job:
   call void @lml_free(ptr %job)
   br label %done
 done:
-  ret void
+  ret i32 0
 }
 
 ; Worker thread: Fetch Target Languages
@@ -1254,6 +1292,7 @@ drop_ev:
   br label %cleanup
 cleanup:
   call void @lml_buf_free(ptr %resp_buf)
+  call void @secure_zero_mem(ptr %p_key, i64 256)
   call void @lml_free(ptr %job)
   ret i32 0
 }
@@ -1277,6 +1316,7 @@ close_h:
   %c = call i32 @CloseHandle(ptr %h)
   ret void
 fail:
+  call void @secure_zero_mem(ptr %p_key, i64 256)
   call void @lml_free(ptr %job)
   br label %done
 done:
@@ -1320,6 +1360,9 @@ cleanup:
 
 define dso_local void @worker_start_replace(i64 %serial, ptr %owner_hwnd, ptr %source_hwnd, ptr %anchor, ptr %text_w) nounwind {
 entry:
+  %no_txt = icmp eq ptr %text_w, null
+  br i1 %no_txt, label %done, label %alloc_job
+alloc_job:
   %job = call ptr @lml_alloc_zero(i64 96)
   %ok = icmp ne ptr %job, null
   br i1 %ok, label %alloc_txt, label %done
@@ -1357,18 +1400,4 @@ fail_job:
   br label %done
 done:
   ret void
-}
-
-define dso_local i32 @plat_system_is_korean() nounwind {
-entry:
-  %lid = call i16 @GetUserDefaultUILanguage()
-  %prim = and i16 %lid, 1023 ; primary LANGID (low 10 bits)
-  %is_ko = icmp eq i16 %prim, 18 ; LANG_KOREAN = 0x12
-  %r = zext i1 %is_ko to i32
-  ret i32 %r
-}
-
-define dso_local i32 @plat_is_linux() nounwind {
-entry:
-  ret i32 0
 }

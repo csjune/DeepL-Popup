@@ -1,23 +1,23 @@
 ; i18n_data.ll -- Interface language state, EN/KO UI & Message catalogs,
-; 125 sorted KOREAN_NAMES entries with binary search, and 20 FALLBACK_LANGUAGES.
+; 126 sorted KOREAN_NAMES entries with binary search, and 20 FALLBACK_LANGUAGES.
 
 %struct.CodeNamePair = type { ptr, ptr }
 
 declare i32 @plat_system_is_korean()
 declare i32 @plat_is_linux()
-declare i32 @lml_str_cmp_icase(ptr, ptr)
+declare i32 @lml_str_cmp_ascii_icase(ptr, ptr)
 declare i32 @lml_wstr_len(ptr)
 declare i32 @lml_wstr_copy(ptr, i32, ptr)
 declare i32 @lml_wstr_append(ptr, i32, ptr)
-declare i32 @lml_wstr_from_u32(ptr, i32, i32)
+declare i32 @lml_wstr_format_u32_dec(ptr, i32, i32)
 
 ; ============================================================================
 ; Version strings (verified by CI against deepl-popup.rc)
 ; ============================================================================
 
-@s_dp_ver = dso_local constant [5 x i16] [i16 118, i16 48, i16 46, i16 51, i16 0], align 2 ; "v0.3"
-@s_dp_app_ver = dso_local constant [17 x i16] [i16 68, i16 101, i16 101, i16 112, i16 76, i16 32, i16 80, i16 111, i16 112, i16 117, i16 112, i16 32, i16 118, i16 48, i16 46, i16 51, i16 0], align 2 ; "DeepL Popup v0.3"
-@s_dp_tray_tip = dso_local constant [27 x i16] [i16 68, i16 101, i16 101, i16 112, i16 76, i16 32, i16 80, i16 111, i16 112, i16 117, i16 112, i16 32, i16 118, i16 48, i16 46, i16 51, i16 32, i16 183, i16 32, i16 67, i16 116, i16 114, i16 108, i16 43, i16 70, i16 57, i16 0], align 2 ; "DeepL Popup v0.3 · Ctrl+F9"
+@s_dp_ver = dso_local constant [5 x i16] [i16 118, i16 48, i16 46, i16 52, i16 0], align 2 ; "v0.4"
+@s_dp_app_ver = dso_local constant [17 x i16] [i16 68, i16 101, i16 101, i16 112, i16 76, i16 32, i16 80, i16 111, i16 112, i16 117, i16 112, i16 32, i16 118, i16 48, i16 46, i16 52, i16 0], align 2 ; "DeepL Popup v0.4"
+@s_dp_tray_tip = dso_local constant [27 x i16] [i16 68, i16 101, i16 101, i16 112, i16 76, i16 32, i16 80, i16 111, i16 112, i16 117, i16 112, i16 32, i16 118, i16 48, i16 46, i16 52, i16 32, i16 183, i16 32, i16 67, i16 116, i16 114, i16 108, i16 43, i16 70, i16 57, i16 0], align 2 ; "DeepL Popup v0.4 · Ctrl+F9"
 
 ; Current active UI language (0 = English, 1 = Korean)
 @g_i18n_lang = internal global i32 0, align 4
@@ -217,7 +217,7 @@ lookup:
 @g_msg_en = private unnamed_addr constant [29 x ptr] [ptr @msg_en_0, ptr @msg_en_1, ptr @msg_en_2, ptr @msg_en_3, ptr @msg_en_4, ptr @msg_en_5, ptr @msg_en_6, ptr @msg_en_7, ptr @msg_en_8, ptr @msg_en_9, ptr @msg_en_10, ptr @msg_en_11, ptr @msg_en_12, ptr @msg_en_13, ptr @msg_en_14, ptr @msg_en_15, ptr @msg_en_16, ptr @msg_en_17, ptr @msg_en_18, ptr @msg_en_19, ptr @msg_en_20, ptr @msg_en_21, ptr @msg_en_22, ptr @msg_en_23, ptr @msg_en_24, ptr @msg_en_25, ptr @msg_en_26, ptr @msg_en_27, ptr @msg_en_28], align 8
 @g_msg_ko = private unnamed_addr constant [29 x ptr] [ptr @msg_ko_0, ptr @msg_ko_1, ptr @msg_ko_2, ptr @msg_ko_3, ptr @msg_ko_4, ptr @msg_ko_5, ptr @msg_ko_6, ptr @msg_ko_7, ptr @msg_ko_8, ptr @msg_ko_9, ptr @msg_ko_10, ptr @msg_ko_11, ptr @msg_ko_12, ptr @msg_ko_13, ptr @msg_ko_14, ptr @msg_ko_15, ptr @msg_ko_16, ptr @msg_ko_17, ptr @msg_ko_18, ptr @msg_ko_19, ptr @msg_ko_20, ptr @msg_ko_21, ptr @msg_ko_22, ptr @msg_ko_23, ptr @msg_ko_24, ptr @msg_ko_25, ptr @msg_ko_26, ptr @msg_ko_27, ptr @msg_ko_28], align 8
 
-define dso_local ptr @msg_static_w(i32 %id, i32 %lang) nounwind {
+define dso_local ptr @msg_static_w(i32 %id, i32 %lang) nounwind memory(read) {
 entry:
   %oob = icmp uge i32 %id, 29
   br i1 %oob, label %empty, label %lookup
@@ -314,7 +314,7 @@ m_server_plain:
   %n31d = call i32 @lml_wstr_append(ptr %out_buf, i32 %out_cap, ptr @w_http_pfx)
   br label %m_server_num
 m_server_num:
-  %nn = call i32 @lml_wstr_from_u32(ptr %num, i32 16, i32 %status)
+  %nn = call i32 @lml_wstr_format_u32_dec(ptr %num, i32 16, i32 %status)
   %n31e = call i32 @lml_wstr_append(ptr %out_buf, i32 %out_cap, ptr %num)
   %n31f = call i32 @lml_wstr_append(ptr %out_buf, i32 %out_cap, ptr @w_rparen)
   ret i32 %n31f
@@ -765,7 +765,7 @@ unknown:
 ], align 8
 @g_korean_names_count = dso_local constant i32 126, align 4
 
-define dso_local ptr @lang_korean_name_w(ptr %code_utf8) nounwind {
+define dso_local ptr @lang_korean_name_w(ptr %code_utf8) nounwind memory(read) {
 entry:
   %is_null = icmp eq ptr %code_utf8, null
   br i1 %is_null, label %not_found, label %loop
@@ -782,7 +782,7 @@ probe:
   %entry_p = getelementptr %struct.CodeNamePair, ptr @g_korean_names, i64 %mid64
   %key_p = getelementptr %struct.CodeNamePair, ptr %entry_p, i32 0, i32 0
   %key = load ptr, ptr %key_p, align 8
-  %cmp = call i32 @lml_str_cmp_icase(ptr %key, ptr %code_utf8)
+  %cmp = call i32 @lml_str_cmp_ascii_icase(ptr %key, ptr %code_utf8)
   %is_eq = icmp eq i32 %cmp, 0
   br i1 %is_eq, label %found, label %branch
 branch:

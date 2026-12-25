@@ -15,24 +15,21 @@
 declare ptr @memset(ptr, i32, i64)
 declare ptr @memcpy(ptr, ptr, i64)
 declare void @lml_free(ptr)
-declare float @lml_fmin(float, float)
 declare float @lml_fmax(float, float)
 declare i32 @lml_iclamp(i32, i32, i32)
-declare i32 @lml_ceil_i32(float)
-declare i32 @lml_round_i32(float)
+declare i32 @lml_round_f32_to_i32_saturating(float)
 declare i8 @lml_ascii_lower(i8)
 declare i32 @lml_str_len(ptr)
-declare i32 @lml_str_eq_icase(ptr, ptr)
+declare i32 @lml_str_eq_ascii_icase(ptr, ptr)
 declare i32 @lml_str_copy(ptr, i32, ptr)
 declare i32 @lml_wstr_len(ptr)
 declare i32 @lml_wstr_eq(ptr, ptr)
 declare i32 @lml_wstr_cmp(ptr, ptr)
 declare i32 @lml_wstr_copy(ptr, i32, ptr)
-declare i32 @lml_wstr_find_icase(ptr, ptr)
+declare i32 @lml_wstr_find_bmp_icase(ptr, ptr)
 declare void @lml_wstr_trim_inplace(ptr)
 declare i32 @lml_utf8_to_utf16_buf(ptr, i32, ptr, i32)
 declare ptr @lang_korean_name_w(ptr)
-declare void @prefs_init_default(ptr)
 
 ; ============================================================================
 ; AppState Globals (UI thread owned)
@@ -113,7 +110,7 @@ entry:
   %empty = icmp eq i8 %b0, 0
   br i1 %empty, label %ret0, label %cmp
 cmp:
-  %eq = call i32 @lml_str_eq_icase(ptr %fl, ptr %fr)
+  %eq = call i32 @lml_str_eq_ascii_icase(ptr %fl, ptr %fr)
   ret i32 %eq
 ret0:
   ret i32 0
@@ -264,7 +261,7 @@ cmp:
   %idx = sext i32 %i to i64
   %ep = getelementptr %struct.LangEntry, ptr %list, i64 %idx
   %cp = getelementptr %struct.LangEntry, ptr %ep, i32 0, i32 0
-  %eq = call i32 @lml_str_eq_icase(ptr %cp, ptr %code)
+  %eq = call i32 @lml_str_eq_ascii_icase(ptr %cp, ptr %code)
   %found_b = icmp ne i32 %eq, 0
   br i1 %found_b, label %found, label %next
 next:
@@ -326,7 +323,7 @@ loop:
 cmp:
   %i64 = sext i32 %i to i64
   %slot = getelementptr [16 x i8], ptr %dst, i64 %i64
-  %eq = call i32 @lml_str_eq_icase(ptr %slot, ptr %canon)
+  %eq = call i32 @lml_str_eq_ascii_icase(ptr %slot, ptr %canon)
   %is_dup = icmp ne i32 %eq, 0
   br i1 %is_dup, label %done, label %next
 next:
@@ -347,8 +344,10 @@ define dso_local void @state_canonicalize_suggested() nounwind {
 entry:
   %tmp = alloca [6 x [16 x i8]], align 1
   %ncnt = alloca i32, align 4
+  %zt = call ptr @memset(ptr %tmp, i32 0, i64 96)
   store i32 0, ptr %ncnt, align 4
-  %old_cnt = load i32, ptr @g_suggested_count, align 4
+  %old_cnt0 = load i32, ptr @g_suggested_count, align 4
+  %old_cnt = call i32 @lml_iclamp(i32 %old_cnt0, i32 0, i32 6)
   %has_old = icmp sgt i32 %old_cnt, 0
   br i1 %has_old, label %loop, label %chk_empty
 loop:
@@ -400,11 +399,13 @@ entry:
   store i32 %iv, ptr @g_iface_lang, align 4
   store i32 %ui_lang, ptr @g_ui_lang, align 4
 
-  %scnt = load i32, ptr %p_scnt, align 4
+  %scnt0 = load i32, ptr %p_scnt, align 4
+  %scnt = call i32 @lml_iclamp(i32 %scnt0, i32 0, i32 6)
   %ms = call ptr @memcpy(ptr @g_suggested, ptr %p_sug, i64 96)
   store i32 %scnt, ptr @g_suggested_count, align 4
 
-  %tcnt = load i32, ptr %p_tcnt, align 4
+  %tcnt0 = load i32, ptr %p_tcnt, align 4
+  %tcnt = call i32 @lml_iclamp(i32 %tcnt0, i32 0, i32 256)
   %has_t = icmp sgt i32 %tcnt, 0
   br i1 %has_t, label %use_prefs_langs, label %use_fallback
 use_prefs_langs:
@@ -435,7 +436,9 @@ define dso_local void @state_set_language(i32 %ui_lang) nounwind {
 
 define dso_local void @state_set_languages(ptr %langs, i32 %count) nounwind {
 entry:
-  %valid = icmp sgt i32 %count, 0
+  %has_p = icmp ne ptr %langs, null
+  %pos_c = icmp sgt i32 %count, 0
+  %valid = and i1 %has_p, %pos_c
   br i1 %valid, label %apply, label %done
 apply:
   %clamped = call i32 @lml_iclamp(i32 %count, i32 0, i32 256)
@@ -486,7 +489,7 @@ entry:
 loop:
   %i = phi i32 [ 0, %entry ], [ %i1, %next ]
   %slot = getelementptr [6 x [16 x i8]], ptr @g_suggested, i32 0, i32 %i
-  %eq = call i32 @lml_str_eq_icase(ptr %slot, ptr %code)
+  %eq = call i32 @lml_str_eq_ascii_icase(ptr %slot, ptr %code)
   %is_eq = icmp ne i32 %eq, 0
   br i1 %is_eq, label %ret1, label %next
 next:
@@ -507,10 +510,12 @@ entry:
   %not_found = icmp slt i32 %idx, 0
   br i1 %not_found, label %ret0, label %known
 known:
+  %zt = call ptr @memset(ptr %tmp, i32 0, i64 96)
   %idx64 = sext i32 %idx to i64
   %canon = getelementptr %struct.LangEntry, ptr @g_languages, i64 %idx64, i32 0
   %r0 = call i32 @lml_str_copy(ptr %tmp, i32 16, ptr %canon)
-  %old_cnt = load i32, ptr @g_suggested_count, align 4
+  %old_cnt0 = load i32, ptr @g_suggested_count, align 4
+  %old_cnt = call i32 @lml_iclamp(i32 %old_cnt0, i32 0, i32 6)
   br label %loop
 loop:
   %i = phi i32 [ 0, %known ], [ %i1, %next ]
@@ -521,7 +526,7 @@ loop:
   br i1 %done, label %commit, label %chk
 chk:
   %slot = getelementptr [6 x [16 x i8]], ptr @g_suggested, i32 0, i32 %i
-  %eq = call i32 @lml_str_eq_icase(ptr %slot, ptr %canon)
+  %eq = call i32 @lml_str_eq_ascii_icase(ptr %slot, ptr %canon)
   %is_eq = icmp ne i32 %eq, 0
   br i1 %is_eq, label %skip, label %copy
 copy:
@@ -603,7 +608,7 @@ a_next:
 
 fallback_hard:
   call void @lang_family(ptr %source_lang, ptr %fam, i32 16)
-  %is_en = call i32 @lml_str_eq_icase(ptr %fam, ptr @s_en_fam)
+  %is_en = call i32 @lml_str_eq_ascii_icase(ptr %fam, ptr @s_en_fam)
   %en_b = icmp ne i32 %is_en, 0
   %fb_code = select i1 %en_b, ptr @s_de_code, ptr @s_engb_code
   %fb_idx = call i32 @lang_find_index(ptr @g_languages, i32 %lcnt, ptr %fb_code)
@@ -639,8 +644,14 @@ done:
 }
 
 define dso_local void @state_set_source(ptr %text_w, ptr %source_hwnd) nounwind {
+entry:
   %old = load ptr, ptr @g_source_text_w, align 8
+  %same = icmp eq ptr %old, %text_w
+  br i1 %same, label %set, label %free_old
+free_old:
   call void @lml_free(ptr %old)
+  br label %set
+set:
   store ptr %text_w, ptr @g_source_text_w, align 8
   store ptr %source_hwnd, ptr @g_source_window, align 8
   call void @state_clear_translations()
@@ -662,7 +673,7 @@ entry:
 loop:
   %i = phi i32 [ 0, %entry ], [ %i1, %next ]
   %c_code = getelementptr [32 x %struct.CacheEntry], ptr @g_cache, i32 0, i32 %i, i32 0
-  %eq = call i32 @lml_str_eq_icase(ptr %c_code, ptr %t_code)
+  %eq = call i32 @lml_str_eq_ascii_icase(ptr %c_code, ptr %t_code)
   %hit = icmp ne i32 %eq, 0
   br i1 %hit, label %found, label %next
 next:
@@ -685,7 +696,7 @@ entry:
 loop:
   %i = phi i32 [ 0, %entry ], [ %i1, %next ]
   %c_code = getelementptr [32 x %struct.CacheEntry], ptr @g_cache, i32 0, i32 %i, i32 0
-  %eq = call i32 @lml_str_eq_icase(ptr %c_code, ptr %target_code)
+  %eq = call i32 @lml_str_eq_ascii_icase(ptr %c_code, ptr %target_code)
   %hit = icmp ne i32 %eq, 0
   br i1 %hit, label %replace, label %next
 next:
@@ -695,8 +706,13 @@ next:
 replace:
   %p_old = getelementptr [32 x %struct.CacheEntry], ptr @g_cache, i32 0, i32 %i, i32 1
   %old = load ptr, ptr %p_old, align 8
+  %same_r = icmp eq ptr %old, %text_w
+  br i1 %same_r, label %replace_done, label %replace_free
+replace_free:
   call void @lml_free(ptr %old)
   store ptr %text_w, ptr %p_old, align 8
+  br label %replace_done
+replace_done:
   ret void
 append:
   %full = icmp sge i32 %cnt, 32
@@ -704,7 +720,12 @@ append:
 evict:
   %p_last = getelementptr [32 x %struct.CacheEntry], ptr @g_cache, i32 0, i32 31, i32 1
   %last_old = load ptr, ptr %p_last, align 8
+  %same_e = icmp eq ptr %last_old, %text_w
+  br i1 %same_e, label %evict_store, label %evict_free
+evict_free:
   call void @lml_free(ptr %last_old)
+  br label %evict_store
+evict_store:
   %c_last = getelementptr [32 x %struct.CacheEntry], ptr @g_cache, i32 0, i32 31, i32 0
   %rl = call i32 @lml_str_copy(ptr %c_last, i32 16, ptr %target_code)
   store ptr %text_w, ptr %p_last, align 8
@@ -720,7 +741,7 @@ store_new:
 }
 
 define dso_local void @state_snapshot_preferences(ptr %out_prefs) nounwind {
-  call void @prefs_init_default(ptr %out_prefs)
+entry:
   %p_free = getelementptr %struct.Preferences, ptr %out_prefs, i32 0, i32 0
   %p_if = getelementptr %struct.Preferences, ptr %out_prefs, i32 0, i32 1
   %p_sug = getelementptr %struct.Preferences, ptr %out_prefs, i32 0, i32 2
@@ -730,16 +751,23 @@ define dso_local void @state_snapshot_preferences(ptr %out_prefs) nounwind {
 
   %fv = load i32, ptr @g_use_free_api, align 4
   %iv = load i32, ptr @g_iface_lang, align 4
-  %scnt = load i32, ptr @g_suggested_count, align 4
-  %tcnt = load i32, ptr @g_language_count, align 4
+  %scnt0 = load i32, ptr @g_suggested_count, align 4
+  %scnt = call i32 @lml_iclamp(i32 %scnt0, i32 0, i32 6)
+  %tcnt0 = load i32, ptr @g_language_count, align 4
+  %tcnt = call i32 @lml_iclamp(i32 %tcnt0, i32 0, i32 256)
   store i32 %fv, ptr %p_free, align 4
   store i32 %iv, ptr %p_if, align 4
   store i32 %scnt, ptr %p_scnt, align 4
   store i32 %tcnt, ptr %p_tcnt, align 4
   %m1 = call ptr @memcpy(ptr %p_sug, ptr @g_suggested, i64 96)
+  %has_t = icmp sgt i32 %tcnt, 0
+  br i1 %has_t, label %cp_tgts, label %done
+cp_tgts:
   %t64 = sext i32 %tcnt to i64
   %tbytes = mul i64 %t64, 208
   %m2 = call ptr @memcpy(ptr %p_tgts, ptr @g_languages, i64 %tbytes)
+  br label %done
+done:
   ret void
 }
 
@@ -747,26 +775,26 @@ define dso_local void @state_snapshot_preferences(ptr %out_prefs) nounwind {
 ; Dropdown Language Search & Filtering
 ; ============================================================================
 
-define internal i32 @lang_match_pos(ptr %entry_p, ptr %query_w) nounwind {
+define internal i32 @lang_match_pos(ptr %entry_p, ptr %query_w, i32 %ui_lang) nounwind {
 entry:
   %en_w = alloca [64 x i16], align 2
-  %qlen = call i32 @lml_wstr_len(ptr %query_w)
-  %empty = icmp eq i32 %qlen, 0
-  br i1 %empty, label %ret0, label %chk_disp
-ret0:
-  ret i32 0
-chk_disp:
   %p_disp = getelementptr %struct.LangEntry, ptr %entry_p, i32 0, i32 2
-  %dpos = call i32 @lml_wstr_find_icase(ptr %p_disp, ptr %query_w)
+  %dpos = call i32 @lml_wstr_find_bmp_icase(ptr %p_disp, ptr %query_w)
   %hit_d = icmp sge i32 %dpos, 0
-  br i1 %hit_d, label %ret_d, label %chk_en
+  br i1 %hit_d, label %ret_d, label %chk_ui
 ret_d:
   ret i32 %dpos
+chk_ui:
+  ; When UI language is English (0), display_w already holds the English name.
+  %is_en = icmp eq i32 %ui_lang, 0
+  br i1 %is_en, label %ret_miss, label %chk_en
+ret_miss:
+  ret i32 -1
 chk_en:
   %p_name = getelementptr %struct.LangEntry, ptr %entry_p, i32 0, i32 1
   %nlen = call i32 @lml_str_len(ptr %p_name)
   %wn = call i32 @lml_utf8_to_utf16_buf(ptr %p_name, i32 %nlen, ptr %en_w, i32 64)
-  %epos = call i32 @lml_wstr_find_icase(ptr %en_w, ptr %query_w)
+  %epos = call i32 @lml_wstr_find_bmp_icase(ptr %en_w, ptr %query_w)
   ret i32 %epos
 }
 
@@ -824,11 +852,18 @@ entry:
   %q = alloca [128 x i16], align 2
   %rec_pos = alloca [6 x i32], align 4
   %all_pos = alloca [256 x i32], align 4
+  %sug_mask = alloca [4 x i64], align 8
+  %zm = call ptr @memset(ptr %sug_mask, i32 0, i64 32)
   %qn = call i32 @lml_wstr_copy(ptr %q, i32 128, ptr %query_w)
   call void @lml_wstr_trim_inplace(ptr %q)
+  %q0 = load i16, ptr %q, align 2
+  %q_empty = icmp eq i16 %q0, 0
+  %ui = load i32, ptr @g_ui_lang, align 4
 
-  %lcnt = load i32, ptr @g_language_count, align 4
-  %scnt = load i32, ptr @g_suggested_count, align 4
+  %lcnt0 = load i32, ptr @g_language_count, align 4
+  %lcnt = call i32 @lml_iclamp(i32 %lcnt0, i32 0, i32 256)
+  %scnt0 = load i32, ptr @g_suggested_count, align 4
+  %scnt = call i32 @lml_iclamp(i32 %scnt0, i32 0, i32 6)
   %has_s = icmp sgt i32 %scnt, 0
   br i1 %has_s, label %s_loop, label %s_done
 s_loop:
@@ -837,11 +872,28 @@ s_loop:
   %sslot = getelementptr [6 x [16 x i8]], ptr @g_suggested, i32 0, i32 %si
   %idx = call i32 @lang_find_index(ptr @g_languages, i32 %lcnt, ptr %sslot)
   %s_found = icmp sge i32 %idx, 0
-  br i1 %s_found, label %s_match, label %s_next_skip
+  br i1 %s_found, label %s_mark, label %s_next_skip
+s_mark:
+  %w_idx = lshr i32 %idx, 6
+  %w_idx64 = zext i32 %w_idx to i64
+  %w_ptr = getelementptr [4 x i64], ptr %sug_mask, i64 0, i64 %w_idx64
+  %b_idx = and i32 %idx, 63
+  %b_idx64 = zext i32 %b_idx to i64
+  %b_bit = shl i64 1, %b_idx64
+  %w_old = load i64, ptr %w_ptr, align 8
+  %w_new = or i64 %w_old, %b_bit
+  store i64 %w_new, ptr %w_ptr, align 8
+  br i1 %q_empty, label %s_keep_empty, label %s_match
+s_keep_empty:
+  %rn64e = sext i32 %rn to i64
+  %ri_pe = getelementptr i32, ptr %out_rec_idxs, i64 %rn64e
+  store i32 %idx, ptr %ri_pe, align 4
+  %rn_ince = add i32 %rn, 1
+  br label %s_next
 s_match:
   %idx64 = sext i32 %idx to i64
   %ep = getelementptr %struct.LangEntry, ptr @g_languages, i64 %idx64
-  %pos = call i32 @lang_match_pos(ptr %ep, ptr %q)
+  %pos = call i32 @lang_match_pos(ptr %ep, ptr %q, i32 %ui)
   %s_hit = icmp sge i32 %pos, 0
   br i1 %s_hit, label %s_keep, label %s_next_skip
 s_keep:
@@ -855,28 +907,46 @@ s_keep:
 s_next_skip:
   br label %s_next
 s_next:
-  %rn_next = phi i32 [ %rn_inc, %s_keep ], [ %rn, %s_next_skip ]
+  %rn_next = phi i32 [ %rn_ince, %s_keep_empty ], [ %rn_inc, %s_keep ], [ %rn, %s_next_skip ]
   %si1 = add i32 %si, 1
   %s_more = icmp slt i32 %si1, %scnt
   br i1 %s_more, label %s_loop, label %s_done
 s_done:
   %rec_total = phi i32 [ 0, %entry ], [ %rn_next, %s_next ]
+  br i1 %q_empty, label %s_store, label %s_sort
+s_sort:
   call void @sort_matches_by_pos(ptr %out_rec_idxs, ptr %rec_pos, i32 %rec_total)
+  br label %s_store
+s_store:
   store i32 %rec_total, ptr %out_rec_cnt, align 4
 
   %has_l = icmp sgt i32 %lcnt, 0
   br i1 %has_l, label %a_loop, label %a_done
 a_loop:
-  %ai = phi i32 [ 0, %s_done ], [ %ai1, %a_next ]
-  %an = phi i32 [ 0, %s_done ], [ %an_next, %a_next ]
+  %ai = phi i32 [ 0, %s_store ], [ %ai1, %a_next ]
+  %an = phi i32 [ 0, %s_store ], [ %an_next, %a_next ]
+  %aw_idx = lshr i32 %ai, 6
+  %aw_idx64 = zext i32 %aw_idx to i64
+  %aw_ptr = getelementptr [4 x i64], ptr %sug_mask, i64 0, i64 %aw_idx64
+  %aw_val = load i64, ptr %aw_ptr, align 8
+  %ab_idx = and i32 %ai, 63
+  %ab_idx64 = zext i32 %ab_idx to i64
+  %ab_bit = shl i64 1, %ab_idx64
+  %ab_hit = and i64 %aw_val, %ab_bit
+  %skip_s = icmp ne i64 %ab_hit, 0
+  br i1 %skip_s, label %a_next_skip, label %a_chk_q
+a_chk_q:
+  br i1 %q_empty, label %a_keep_empty, label %a_match
+a_keep_empty:
+  %an64e = sext i32 %an to i64
+  %ai_pe = getelementptr i32, ptr %out_all_idxs, i64 %an64e
+  store i32 %ai, ptr %ai_pe, align 4
+  %an_ince = add i32 %an, 1
+  br label %a_next
+a_match:
   %aidx64 = sext i32 %ai to i64
   %aep = getelementptr %struct.LangEntry, ptr @g_languages, i64 %aidx64
-  %acp = getelementptr %struct.LangEntry, ptr %aep, i32 0, i32 0
-  %is_s = call i32 @state_is_suggested(ptr %acp)
-  %skip_s = icmp ne i32 %is_s, 0
-  br i1 %skip_s, label %a_next_skip, label %a_match
-a_match:
-  %apos = call i32 @lang_match_pos(ptr %aep, ptr %q)
+  %apos = call i32 @lang_match_pos(ptr %aep, ptr %q, i32 %ui)
   %a_hit = icmp sge i32 %apos, 0
   br i1 %a_hit, label %a_keep, label %a_next_skip
 a_keep:
@@ -890,13 +960,17 @@ a_keep:
 a_next_skip:
   br label %a_next
 a_next:
-  %an_next = phi i32 [ %an_inc, %a_keep ], [ %an, %a_next_skip ]
+  %an_next = phi i32 [ %an_ince, %a_keep_empty ], [ %an_inc, %a_keep ], [ %an, %a_next_skip ]
   %ai1 = add i32 %ai, 1
   %a_more = icmp slt i32 %ai1, %lcnt
   br i1 %a_more, label %a_loop, label %a_done
 a_done:
-  %all_total = phi i32 [ 0, %s_done ], [ %an_next, %a_next ]
+  %all_total = phi i32 [ 0, %s_store ], [ %an_next, %a_next ]
+  br i1 %q_empty, label %a_store, label %a_sort
+a_sort:
   call void @sort_matches_by_pos(ptr %out_all_idxs, ptr %all_pos, i32 %all_total)
+  br label %a_store
+a_store:
   store i32 %all_total, ptr %out_all_cnt, align 4
   ret void
 }
@@ -924,8 +998,8 @@ define dso_local void @place_physical_size(ptr %area, float %log_w, float %log_h
   %sc = call float @lml_fmax(float %sc0, float 5.000000e-01)
   %wf = fmul float %log_w, %sc
   %hf = fmul float %log_h, %sc
-  %w = call i32 @lml_round_i32(float %wf)
-  %h = call i32 @lml_round_i32(float %hf)
+  %w = call i32 @lml_round_f32_to_i32_saturating(float %wf)
+  %h = call i32 @lml_round_f32_to_i32_saturating(float %hf)
   store i32 %w, ptr %out_w, align 4
   store i32 %h, ptr %out_h, align 4
   ret void

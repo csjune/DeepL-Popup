@@ -42,9 +42,9 @@ declare float @lml_fmin(float, float)
 declare float @lml_fmax(float, float)
 declare float @lml_fclamp(float, float, float)
 declare i32 @lml_iclamp(i32, i32, i32)
-declare i32 @lml_round_i32(float)
+declare i32 @lml_round_f32_to_i32_saturating(float)
 declare i32 @lml_str_len(ptr)
-declare i32 @lml_str_eq_icase(ptr, ptr)
+declare i32 @lml_str_eq_ascii_icase(ptr, ptr)
 declare i32 @lml_str_copy(ptr, i32, ptr)
 declare i32 @lml_wstr_len(ptr)
 declare i32 @lml_wstr_copy(ptr, i32, ptr)
@@ -621,7 +621,7 @@ clear_err:
 calc_err:
   %area_b = fsub float %hf, 1.200000e+01
   %area_w = fsub float %wf, 2.400000e+01
-  %max_mw = call i32 @lml_round_i32(float %area_w)
+  %max_mw = call i32 @lml_round_f32_to_i32_saturating(float %area_w)
   call void @render_measure_text(ptr null, i32 1, i32 96, ptr @g_err_title_w, i32 %max_mw, ptr %tw, ptr %th)
   %et_h = load i32, ptr %th, align 4
   call void @render_measure_text(ptr null, i32 0, i32 96, ptr @g_err_msg_w, i32 %max_mw, ptr %tw, ptr %th)
@@ -1194,14 +1194,14 @@ draw:
   %p6 = fmul float 6.0, %scf
   %gxl = fadd float %itl, %p12
   %gxr = fadd float %gxl, %p20
-  %gxl_i = call i32 @lml_round_i32(float %gxl)
-  %gxr_i = call i32 @lml_round_i32(float %gxr)
-  %itt_i = call i32 @lml_round_i32(float %itt)
-  %itb_i = call i32 @lml_round_i32(float %itb)
+  %gxl_i = call i32 @lml_round_f32_to_i32_saturating(float %gxl)
+  %gxr_i = call i32 @lml_round_f32_to_i32_saturating(float %gxr)
+  %itt_i = call i32 @lml_round_f32_to_i32_saturating(float %itt)
+  %itb_i = call i32 @lml_round_f32_to_i32_saturating(float %itb)
   call void @render_draw_glyph(ptr %memcr, i32 4, i32 %dpi, i16 59585, i32 %gxl_i, i32 %itt_i, i32 %gxr_i, i32 %itb_i, i32 %act_tx) ; 0xE8C1
   %txl = fadd float %gxr, %p6
-  %txl_i = call i32 @lml_round_i32(float %txl)
-  %itr_i = call i32 @lml_round_i32(float %itr)
+  %txl_i = call i32 @lml_round_f32_to_i32_saturating(float %txl)
+  %itr_i = call i32 @lml_round_f32_to_i32_saturating(float %itr)
   %w_tr = call ptr @ui_str_w(i32 2, i32 %lang)
   call void @render_draw_text(ptr %memcr, i32 0, i32 %dpi, ptr %w_tr, i32 %txl_i, i32 %itt_i, i32 %itr_i, i32 %itb_i, i32 %act_tx, i32 2084)
 
@@ -1292,12 +1292,12 @@ trig_lbl:
   %ch_r = fsub float %tr_r, %p12
   %ch_l = fsub float %ch_r, %p20
   %ttr = fsub float %ch_l, %p6
-  %ttl_i = call i32 @lml_round_i32(float %ttl)
-  %ttr_i = call i32 @lml_round_i32(float %ttr)
-  %trt_i = call i32 @lml_round_i32(float %tr_t)
-  %trb_i = call i32 @lml_round_i32(float %tr_b)
-  %chl_i = call i32 @lml_round_i32(float %ch_l)
-  %chr_i = call i32 @lml_round_i32(float %ch_r)
+  %ttl_i = call i32 @lml_round_f32_to_i32_saturating(float %ttl)
+  %ttr_i = call i32 @lml_round_f32_to_i32_saturating(float %ttr)
+  %trt_i = call i32 @lml_round_f32_to_i32_saturating(float %tr_t)
+  %trb_i = call i32 @lml_round_f32_to_i32_saturating(float %tr_b)
+  %chl_i = call i32 @lml_round_f32_to_i32_saturating(float %ch_l)
+  %chr_i = call i32 @lml_round_f32_to_i32_saturating(float %ch_r)
   call void @render_draw_text(ptr %memcr, i32 1, i32 %dpi, ptr @g_sel_name_w, i32 %ttl_i, i32 %trt_i, i32 %ttr_i, i32 %trb_i, i32 %tfg, i32 34852)
   %chev_cp = select i1 %is_mo, i16 59150, i16 59149
   call void @render_draw_glyph(ptr %memcr, i32 6, i32 %dpi, i16 %chev_cp, i32 %chl_i, i32 %trt_i, i32 %chr_i, i32 %trb_i, i32 %tfg)
@@ -1342,10 +1342,10 @@ draw_dim_txt:
   %dt_y = fadd float %rb_t, %rad8
   %dr = fsub float %rb_r, %rad8
   %db = fsub float %rb_b, %rad8
-  %dl_i = call i32 @lml_round_i32(float %dl)
-  %dt_i = call i32 @lml_round_i32(float %dt_y)
-  %dr_i = call i32 @lml_round_i32(float %dr)
-  %db_i = call i32 @lml_round_i32(float %db)
+  %dl_i = call i32 @lml_round_f32_to_i32_saturating(float %dl)
+  %dt_i = call i32 @lml_round_f32_to_i32_saturating(float %dt_y)
+  %dr_i = call i32 @lml_round_f32_to_i32_saturating(float %dr)
+  %db_i = call i32 @lml_round_f32_to_i32_saturating(float %db)
   call void @render_draw_text(ptr %memcr, i32 0, i32 %dpi, ptr %rw_p, i32 %dl_i, i32 %dt_i, i32 %dr_i, i32 %db_i, i32 %dim_rgb, i32 2064)
   br label %chk_spin
 chk_spin:
@@ -1373,10 +1373,10 @@ draw_ph:
   %pt = fadd float %rb_t, %rad8
   %pr = fsub float %rb_r, %rad8
   %pb = fsub float %rb_b, %rad8
-  %pl_i = call i32 @lml_round_i32(float %pl)
-  %pt_i = call i32 @lml_round_i32(float %pt)
-  %pr_i = call i32 @lml_round_i32(float %pr)
-  %pb_i = call i32 @lml_round_i32(float %pb)
+  %pl_i = call i32 @lml_round_f32_to_i32_saturating(float %pl)
+  %pt_i = call i32 @lml_round_f32_to_i32_saturating(float %pt)
+  %pr_i = call i32 @lml_round_f32_to_i32_saturating(float %pr)
+  %pb_i = call i32 @lml_round_f32_to_i32_saturating(float %pb)
   call void @render_draw_text(ptr %memcr, i32 0, i32 %dpi, ptr %ph_w, i32 %pl_i, i32 %pt_i, i32 %pr_i, i32 %pb_i, i32 %mut_rgb, i32 2064)
   br label %draw_footer
 
@@ -1428,7 +1428,7 @@ draw_error:
 
   %eb_t_f0 = load float, ptr getelementptr (%struct.PopupRects, ptr @g_rects, i64 0, i32 0, i64 7, i32 1), align 4
   %eb_t_f = fmul float %eb_t_f0, %scf
-  %eb_t_i = call i32 @lml_round_i32(float %eb_t_f)
+  %eb_t_i = call i32 @lml_round_f32_to_i32_saturating(float %eb_t_f)
   %g8 = mul i32 8, %sf
   %g4 = mul i32 4, %sf
   %g2 = mul i32 2, %sf
@@ -2039,10 +2039,10 @@ do_pos:
   %tr_w = fsub float %tr_r, %tr_l
   %tr_h = fsub float %tr_b, %tr_t
 
-  %rx = call i32 @lml_round_i32(float %tr_l)
-  %ry = call i32 @lml_round_i32(float %tr_t)
-  %rw = call i32 @lml_round_i32(float %tr_w)
-  %rh = call i32 @lml_round_i32(float %tr_h)
+  %rx = call i32 @lml_round_f32_to_i32_saturating(float %tr_l)
+  %ry = call i32 @lml_round_f32_to_i32_saturating(float %tr_t)
+  %rw = call i32 @lml_round_f32_to_i32_saturating(float %tr_w)
+  %rh = call i32 @lml_round_f32_to_i32_saturating(float %tr_h)
   %p0 = getelementptr %struct.Rect, ptr %rect, i64 0, i32 0
   %p1 = getelementptr %struct.Rect, ptr %rect, i64 0, i32 1
   %p2 = getelementptr %struct.Rect, ptr %rect, i64 0, i32 2
@@ -2056,14 +2056,14 @@ do_pos:
   ; Width = max(trigger_w + 4, 260)
   %w_tr = fadd float %tr_w, 4.0
   %mw_f = call float @lml_fmax(float %w_tr, float 2.600000e+02)
-  %mw = call i32 @lml_round_i32(float %mw_f)
+  %mw = call i32 @lml_round_f32_to_i32_saturating(float %mw_f)
 
   ; Height = clamp(62 + content_h, 94, 420)
   %ch = call float @menu_content_h_px()
   %mh_tot = fadd float 6.200000e+01, %ch
   %mh_f0 = call float @lml_fmin(float %mh_tot, float 4.200000e+02)
   %mh_f = call float @lml_fmax(float %mh_f0, float 9.400000e+01)
-  %mh = call i32 @lml_round_i32(float %mh_f)
+  %mh = call i32 @lml_round_f32_to_i32_saturating(float %mh_f)
 
   store i32 %mw, ptr @g_menu_w, align 4
   store i32 %mh, ptr @g_menu_h, align 4
@@ -2252,7 +2252,7 @@ draw:
 
   ; Scrollable rows viewport: y in [55, h - 7] (logical)
   %list_b = fsub float %hf, 7.0
-  %lb_i = call i32 @lml_round_i32(float %list_b)
+  %lb_i = call i32 @lml_round_f32_to_i32_saturating(float %list_b)
   %cl_t = mul i32 55, %sf
   %cl_b = mul i32 %lb_i, %sf
   call void @lml_canvas_set_clip(ptr %canvas, i32 0, i32 %cl_t, i32 %pw, i32 %cl_b)
@@ -2285,8 +2285,8 @@ row_draw:
   %v = load i32, ptr %vp, align 4
   %rt_p = fmul float %rt, %scf
   %rb_p = fmul float %rb, %scf
-  %rt_i = call i32 @lml_round_i32(float %rt_p)
-  %rb_i = call i32 @lml_round_i32(float %rb_p)
+  %rt_i = call i32 @lml_round_f32_to_i32_saturating(float %rt_p)
+  %rb_i = call i32 @lml_round_f32_to_i32_saturating(float %rb_p)
   %is_hdr = icmp eq i32 %k, 0
   br i1 %is_hdr, label %draw_hdr, label %draw_item
 
@@ -2303,7 +2303,7 @@ draw_item:
   %v64 = zext i32 %v to i64
   %code_p = getelementptr [256 x %struct.LangEntry], ptr @g_languages, i64 0, i64 %v64, i32 0
   %disp_p = getelementptr [256 x %struct.LangEntry], ptr @g_languages, i64 0, i64 %v64, i32 2
-  %eq_sel = call i32 @lml_str_eq_icase(ptr %code_p, ptr @g_sel_code)
+  %eq_sel = call i32 @lml_str_eq_ascii_icase(ptr %code_p, ptr @g_sel_code)
   %is_sel = icmp ne i32 %eq_sel, 0
   %is_hv = icmp eq i32 %i, %hrow
   %is_fc = icmp eq i32 %i, %frow

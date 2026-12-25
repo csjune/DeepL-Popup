@@ -17,16 +17,16 @@ declare void @lml_free(ptr)
 declare void @lml_buf_init(ptr)
 declare void @lml_buf_free(ptr)
 declare i32 @lml_iclamp(i32, i32, i32)
-declare i32 @lml_floor_i32(float)
-declare i32 @lml_ceil_i32(float)
-declare i32 @lml_round_i32(float)
+declare i32 @lml_floor_f32_to_i32_saturating(float)
+declare i32 @lml_ceil_f32_to_i32_saturating(float)
+declare i32 @lml_round_f32_to_i32_saturating(float)
 declare i32 @lml_str_len(ptr)
 declare i32 @lml_str_eq(ptr, ptr)
-declare i32 @lml_str_eq_icase(ptr, ptr)
+declare i32 @lml_str_eq_ascii_icase(ptr, ptr)
 declare i32 @lml_str_copy(ptr, i32, ptr)
 declare i32 @lml_wstr_len(ptr)
 declare i32 @lml_wstr_eq(ptr, ptr)
-declare i32 @lml_wstr_find_icase(ptr, ptr)
+declare i32 @lml_wstr_find_bmp_icase(ptr, ptr)
 declare i32 @lml_utf8_to_utf16_buf(ptr, i32, ptr, i32)
 declare i32 @lml_utf16_to_utf8_buf(ptr, i32, ptr, i32)
 
@@ -196,9 +196,9 @@ entry:
   %u8buf = alloca [64 x i8], align 1
 
   %c1 = call i32 @lml_iclamp(i32 50, i32 0, i32 10)
-  %c2 = call i32 @lml_floor_i32(float -1.250000e+00)
-  %c3 = call i32 @lml_ceil_i32(float 1.250000e+00)
-  %c4 = call i32 @lml_round_i32(float 0x4004CCCCC0000000) ; 2.6f
+  %c2 = call i32 @lml_floor_f32_to_i32_saturating(float -1.250000e+00)
+  %c3 = call i32 @lml_ceil_f32_to_i32_saturating(float 1.250000e+00)
+  %c4 = call i32 @lml_round_f32_to_i32_saturating(float 0x4004CCCCC0000000) ; 2.6f
   %ok1 = icmp eq i32 %c1, 10
   %ok2 = icmp eq i32 %c2, -2
   %ok3 = icmp eq i32 %c3, 2
@@ -213,7 +213,7 @@ entry:
   %wn = call i32 @lml_utf8_to_utf16_buf(ptr @d_hello_ko, i32 %n0, ptr %wbuf, i32 64)
   %un = call i32 @lml_utf16_to_utf8_buf(ptr %wbuf, i32 %wn, ptr %u8buf, i32 64)
   %eq = call i32 @lml_str_eq(ptr %u8buf, ptr @d_hello_ko)
-  %pos = call i32 @lml_wstr_find_icase(ptr %wbuf, ptr @w_ko_sub)
+  %pos = call i32 @lml_wstr_find_bmp_icase(ptr %wbuf, ptr @w_ko_sub)
   %ok_u1 = icmp ne i32 %eq, 0
   %ok_u2 = icmp eq i32 %pos, 6
   %ok_u = and i1 %ok_u1, %ok_u2
@@ -253,8 +253,8 @@ fmt_chk:
   ; Verify Linux overrides for UI strings 19 & 21 do not mention "Windows"
   %u19 = call ptr @ui_str_w(i32 19, i32 0)
   %u21 = call ptr @ui_str_w(i32 21, i32 0)
-  %p19 = call i32 @lml_wstr_find_icase(ptr %u19, ptr @w_win_word)
-  %p21 = call i32 @lml_wstr_find_icase(ptr %u21, ptr @w_win_word)
+  %p19 = call i32 @lml_wstr_find_bmp_icase(ptr %u19, ptr @w_win_word)
+  %p21 = call i32 @lml_wstr_find_bmp_icase(ptr %u21, ptr @w_win_word)
   %l19 = icmp slt i32 %p19, 0
   %l21 = icmp slt i32 %p21, 0
   %lok = and i1 %l19, %l21
@@ -313,8 +313,8 @@ entry:
   %lcnt = call i32 @json_parse_languages_response(ptr @d_lg_json, i32 %ll, ptr @g_langs_tmp, i32 16)
   %l0_c = getelementptr [16 x %struct.LangEntry], ptr @g_langs_tmp, i64 0, i64 0, i32 0
   %l1_c = getelementptr [16 x %struct.LangEntry], ptr @g_langs_tmp, i64 0, i64 1, i32 0
-  %le0 = call i32 @lml_str_eq_icase(ptr %l0_c, ptr @d_ko)
-  %le1 = call i32 @lml_str_eq_icase(ptr %l1_c, ptr @d_ja)
+  %le0 = call i32 @lml_str_eq_ascii_icase(ptr %l0_c, ptr @d_ko)
+  %le1 = call i32 @lml_str_eq_ascii_icase(ptr %l1_c, ptr @d_ja)
   %lok1 = icmp eq i32 %lcnt, 2
   %lok2 = icmp ne i32 %le0, 0
   %lok3 = icmp ne i32 %le1, 0
@@ -358,7 +358,7 @@ entry:
   %lsc_p = getelementptr %struct.Preferences, ptr @g_prefs_b, i32 0, i32 3
   %lsc = load i32, ptr %lsc_p, align 4
   %ls0 = getelementptr %struct.Preferences, ptr @g_prefs_b, i32 0, i32 2, i32 0
-  %lseq = call i32 @lml_str_eq_icase(ptr %ls0, ptr @d_ja)
+  %lseq = call i32 @lml_str_eq_ascii_icase(ptr %ls0, ptr @d_ja)
   %lg1 = icmp eq i32 %lsc, 3
   %lg2 = icmp ne i32 %lseq, 0
   %lgok = and i1 %lg1, %lg2
@@ -400,10 +400,10 @@ entry:
   call void @prefs_init_default(ptr @g_prefs_a)
   call void @state_init(ptr @d_api_dummy, ptr @g_prefs_a, ptr %anc, i32 1, ptr null)
   %tgt0 = call ptr @state_target_language()
-  %t0_ko = call i32 @lml_str_eq_icase(ptr %tgt0, ptr @d_ko)
+  %t0_ko = call i32 @lml_str_eq_ascii_icase(ptr %tgt0, ptr @d_ko)
 
   %fb = call ptr @state_fallback_target(ptr @d_ko)
-  %fb_en = call i32 @lml_str_eq_icase(ptr %fb, ptr @d_enus)
+  %fb_en = call i32 @lml_str_eq_ascii_icase(ptr %fb, ptr @d_enus)
 
   %cp = call ptr @lml_alloc_zero(i64 16)
   %w_cp = call i32 @wstr_copy_local(ptr %cp, ptr @w_cached_txt)

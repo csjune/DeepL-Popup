@@ -1,5 +1,5 @@
 ; render.ll -- Cross-platform DeepL-Popup theme palette, spinner/grip, and
-; Fluent widget renderers built on top of portable lml/gfx SDF canvas.
+; Fluent widget renderers built on top of portable lml-ext/gfx SDF canvas.
 ; Platform text/surface/glyph backends live in render_win.ll & render_linux.ll.
 
 %struct.Rect = type { i32, i32, i32, i32 }
@@ -7,14 +7,10 @@
 %struct.Theme = type { [34 x %struct.Col] }
 %struct.Canvas = type { ptr, i32, i32, i32, i32, i32, i32, i32 }
 
-; lml/core & lml/gfx imports
-declare float @lml_fmin(float, float)
-declare float @lml_fmax(float, float)
-declare float @lml_fclamp(float, float, float)
+; lml/core & lml-ext/gfx imports
+declare ptr @memcpy(ptr, ptr, i64)
 declare i32 @lml_iclamp(i32, i32, i32)
-declare i32 @lml_floor_i32(float)
-declare i32 @lml_ceil_i32(float)
-declare i32 @lml_round_i32(float)
+declare i32 @lml_round_f32_to_i32_saturating(float)
 declare i32 @lml_wstr_len(ptr)
 
 declare i32 @lml_color_over(i32, float, i32)
@@ -28,7 +24,6 @@ declare void @lml_canvas_fill_circle(ptr, float, float, float, i32, float)
 declare void @render_measure_text(ptr, i32, i32, ptr, i32, ptr, ptr)
 declare void @render_draw_text(ptr, i32, i32, ptr, i32, i32, i32, i32, i32, i32)
 declare void @render_draw_glyph(ptr, i32, i32, i16, i32, i32, i32, i32, i32)
-
 @w_ctrl = private unnamed_addr constant [5 x i16] [i16 67, i16 116, i16 114, i16 108, i16 0], align 2
 @w_plus = private unnamed_addr constant [2 x i16] [i16 43, i16 0], align 2
 
@@ -40,26 +35,97 @@ declare void @render_draw_glyph(ptr, i32, i32, i16, i32, i32, i32, i32, i32)
 @g_grip_y = private unnamed_addr constant [6 x float] [float 1.0, float 5.0, float 5.0, float 9.0, float 9.0, float 9.0], align 4
 
 ; ============================================================================
-; Theme palette matching ui/theme.slint
+; Theme palette matching ui/theme.slint (compile-time constant tables)
 ; ============================================================================
 
-define internal void @theme_set(ptr %pal, i32 %idx, i32 %rgb, float %a) nounwind {
-  %i64 = zext i32 %idx to i64
-  %cp = getelementptr %struct.Theme, ptr %pal, i64 0, i32 0, i64 %i64, i32 0
-  %ap = getelementptr %struct.Theme, ptr %pal, i64 0, i32 0, i64 %i64, i32 1
-  store i32 %rgb, ptr %cp, align 4
-  store float %a, ptr %ap, align 4
-  ret void
+@g_theme_dark = private unnamed_addr constant %struct.Theme { [34 x %struct.Col] [
+  %struct.Col { i32 2697513,  float 1.0 },                 ; 0  card #292929
+  %struct.Col { i32 2697513,  float 1.0 },                 ; 1  surface #292929
+  %struct.Col { i32 4079166,  float 1.0 },                 ; 2  border #3e3e3e
+  %struct.Col { i32 16119285, float 1.0 },                 ; 3  text #f5f5f5
+  %struct.Col { i32 13027014, float 1.0 },                 ; 4  text-muted #c6c6c6
+  %struct.Col { i32 16757415, float 1.0 },                 ; 5  danger #ffb2a7
+  %struct.Col { i32 2697513,  float 1.0 },                 ; 6  basic-bg #292929
+  %struct.Col { i32 4079166,  float 1.0 },                 ; 7  basic-bg-hover #3e3e3e
+  %struct.Col { i32 1644825,  float 1.0 },                 ; 8  basic-bg-pressed #191919
+  %struct.Col { i32 5592405,  float 1.0 },                 ; 9  basic-border #555555
+  %struct.Col { i32 4079166,  float 1.0 },                 ; 10 basic-border-hover #3e3e3e
+  %struct.Col { i32 1644825,  float 1.0 },                 ; 11 basic-border-pressed #191919
+  %struct.Col { i32 0,        float 0x3FC3333340000000 },  ; 12 ghost-hover #00000026
+  %struct.Col { i32 0,        float 2.500000e-01 },        ; 13 ghost-pressed #00000040
+  %struct.Col { i32 28873,    float 1.0 },                 ; 14 primary #0070c9
+  %struct.Col { i32 21417,    float 1.0 },                 ; 15 primary-hover #0053a9
+  %struct.Col { i32 14477,    float 1.0 },                 ; 16 primary-pressed #00388d
+  %struct.Col { i32 15595263, float 1.0 },                 ; 17 primary-text #edf6ff
+  %struct.Col { i32 0,        float 0x3FC3333340000000 },  ; 18 disabled-bg #00000026
+  %struct.Col { i32 16777215, float 0x3FD6666660000000 },  ; 19 disabled-text #ffffff59
+  %struct.Col { i32 14477,    float 1.0 },                 ; 20 active-bg #00388d
+  %struct.Col { i32 28873,    float 1.0 },                 ; 21 active-border #0070c9
+  %struct.Col { i32 15595263, float 1.0 },                 ; 22 active-text #edf6ff
+  %struct.Col { i32 4079166,  float 1.0 },                 ; 23 item-hover #3e3e3e
+  %struct.Col { i32 16777215, float 1.0 },                 ; 24 focus #ffffff
+  %struct.Col { i32 11250603, float 1.0 },                 ; 25 scroll-thumb #ababab
+  %struct.Col { i32 16119285, float 1.0 },                 ; 26 scroll-thumb-hover #f5f5f5
+  %struct.Col { i32 5592405,  float 1.0 },                 ; 27 tooltip-bg #555555
+  %struct.Col { i32 16777215, float 1.0 },                 ; 28 tooltip-text #ffffff
+  %struct.Col { i32 11119017, float 1.0 },                 ; 29 tooltip-border #a9a9a9
+  %struct.Col { i32 4079166,  float 1.0 },                 ; 30 key-bg #3e3e3e
+  %struct.Col { i32 7303023,  float 1.0 },                 ; 31 key-border #6f6f6f
+  %struct.Col { i32 5592405,  float 1.0 },                 ; 32 toast-bg #555555
+  %struct.Col { i32 16777215, float 1.0 }                  ; 33 toast-text #ffffff
+] }, align 4
+
+@g_theme_light = private unnamed_addr constant %struct.Theme { [34 x %struct.Col] [
+  %struct.Col { i32 16119285, float 1.0 },                 ; 0  card #f5f5f5
+  %struct.Col { i32 16777215, float 1.0 },                 ; 1  surface #ffffff
+  %struct.Col { i32 15066597, float 1.0 },                 ; 2  border #e5e5e5
+  %struct.Col { i32 2697513,  float 1.0 },                 ; 3  text #292929
+  %struct.Col { i32 7303023,  float 1.0 },                 ; 4  text-muted #6f6f6f
+  %struct.Col { i32 9843494,  float 1.0 },                 ; 5  danger #963326
+  %struct.Col { i32 16777215, float 1.0 },                 ; 6  basic-bg #ffffff
+  %struct.Col { i32 16119285, float 1.0 },                 ; 7  basic-bg-hover #f5f5f5
+  %struct.Col { i32 15066597, float 1.0 },                 ; 8  basic-bg-pressed #e5e5e5
+  %struct.Col { i32 15066597, float 1.0 },                 ; 9  basic-border #e5e5e5
+  %struct.Col { i32 13027014, float 1.0 },                 ; 10 basic-border-hover #c6c6c6
+  %struct.Col { i32 11250603, float 1.0 },                 ; 11 basic-border-pressed #ababab
+  %struct.Col { i32 0,        float 0x3FA99999A0000000 },  ; 12 ghost-hover #0000000d
+  %struct.Col { i32 0,        float 0x3FB99999A0000000 },  ; 13 ghost-pressed #0000001a
+  %struct.Col { i32 28873,    float 1.0 },                 ; 14 primary #0070c9
+  %struct.Col { i32 21417,    float 1.0 },                 ; 15 primary-hover #0053a9
+  %struct.Col { i32 14477,    float 1.0 },                 ; 16 primary-pressed #00388d
+  %struct.Col { i32 15595263, float 1.0 },                 ; 17 primary-text #edf6ff
+  %struct.Col { i32 0,        float 0x3FA0000000000000 },  ; 18 disabled-bg #00000008
+  %struct.Col { i32 0,        float 2.500000e-01 },        ; 19 disabled-text #00000040
+  %struct.Col { i32 15595263, float 1.0 },                 ; 20 active-bg #edf6ff
+  %struct.Col { i32 28873,    float 1.0 },                 ; 21 active-border #0070c9
+  %struct.Col { i32 21417,    float 1.0 },                 ; 22 active-text #0053a9
+  %struct.Col { i32 15066597, float 1.0 },                 ; 23 item-hover #e5e5e5
+  %struct.Col { i32 28873,    float 1.0 },                 ; 24 focus #0070c9
+  %struct.Col { i32 13027014, float 1.0 },                 ; 25 scroll-thumb #c6c6c6
+  %struct.Col { i32 11250603, float 1.0 },                 ; 26 scroll-thumb-hover #ababab
+  %struct.Col { i32 16777215, float 1.0 },                 ; 27 tooltip-bg #ffffff
+  %struct.Col { i32 1644825,  float 1.0 },                 ; 28 tooltip-text #191919
+  %struct.Col { i32 13882323, float 1.0 },                 ; 29 tooltip-border #d3d3d3
+  %struct.Col { i32 16119285, float 1.0 },                 ; 30 key-bg #f5f5f5
+  %struct.Col { i32 13027014, float 1.0 },                 ; 31 key-border #c6c6c6
+  %struct.Col { i32 5592405,  float 1.0 },                 ; 32 toast-bg #555555
+  %struct.Col { i32 16777215, float 1.0 }                  ; 33 toast-text #ffffff
+] }, align 4
+
+define dso_local ptr @theme_get(i32 %dark) nounwind memory(none) {
+  %is_dark = icmp ne i32 %dark, 0
+  %p = select i1 %is_dark, ptr @g_theme_dark, ptr @g_theme_light
+  ret ptr %p
 }
 
-define dso_local i32 @theme_rgb(ptr %pal, i32 %idx) nounwind {
+define dso_local i32 @theme_rgb(ptr %pal, i32 %idx) nounwind memory(read) {
   %i64 = zext i32 %idx to i64
   %cp = getelementptr %struct.Theme, ptr %pal, i64 0, i32 0, i64 %i64, i32 0
   %v = load i32, ptr %cp, align 4
   ret i32 %v
 }
 
-define dso_local float @theme_a(ptr %pal, i32 %idx) nounwind {
+define dso_local float @theme_a(ptr %pal, i32 %idx) nounwind memory(read) {
   %i64 = zext i32 %idx to i64
   %ap = getelementptr %struct.Theme, ptr %pal, i64 0, i32 0, i64 %i64, i32 1
   %v = load float, ptr %ap, align 4
@@ -67,80 +133,10 @@ define dso_local float @theme_a(ptr %pal, i32 %idx) nounwind {
 }
 
 define dso_local void @theme_build(ptr %pal, i32 %dark) nounwind {
-entry:
-  ; Shared colors (both themes)
-  call void @theme_set(ptr %pal, i32 14, i32 28873,    float 1.0) ; primary #0070c9
-  call void @theme_set(ptr %pal, i32 15, i32 21417,    float 1.0) ; primary-hover #0053a9
-  call void @theme_set(ptr %pal, i32 16, i32 14477,    float 1.0) ; primary-pressed #00388d
-  call void @theme_set(ptr %pal, i32 17, i32 15595263, float 1.0) ; primary-text #edf6ff
-  call void @theme_set(ptr %pal, i32 21, i32 28873,    float 1.0) ; active-border #0070c9
-  call void @theme_set(ptr %pal, i32 32, i32 5592405,  float 1.0) ; toast-bg #555555
-  call void @theme_set(ptr %pal, i32 33, i32 16777215, float 1.0) ; toast-text #ffffff
-
-  %is_dark = icmp ne i32 %dark, 0
-  br i1 %is_dark, label %dark_pal, label %light_pal
-
-dark_pal:
-  call void @theme_set(ptr %pal, i32 0,  i32 2697513,  float 1.0) ; card #292929
-  call void @theme_set(ptr %pal, i32 1,  i32 2697513,  float 1.0) ; surface #292929
-  call void @theme_set(ptr %pal, i32 2,  i32 4079166,  float 1.0) ; border #3e3e3e
-  call void @theme_set(ptr %pal, i32 3,  i32 16119285, float 1.0) ; text #f5f5f5
-  call void @theme_set(ptr %pal, i32 4,  i32 13027014, float 1.0) ; text-muted #c6c6c6
-  call void @theme_set(ptr %pal, i32 5,  i32 16757415, float 1.0) ; danger #ffb2a7
-  call void @theme_set(ptr %pal, i32 6,  i32 2697513,  float 1.0) ; basic-bg #292929
-  call void @theme_set(ptr %pal, i32 7,  i32 4079166,  float 1.0) ; basic-bg-hover #3e3e3e
-  call void @theme_set(ptr %pal, i32 8,  i32 1644825,  float 1.0) ; basic-bg-pressed #191919
-  call void @theme_set(ptr %pal, i32 9,  i32 5592405,  float 1.0) ; basic-border #555555
-  call void @theme_set(ptr %pal, i32 10, i32 4079166,  float 1.0) ; basic-border-hover #3e3e3e
-  call void @theme_set(ptr %pal, i32 11, i32 1644825,  float 1.0) ; basic-border-pressed #191919
-  call void @theme_set(ptr %pal, i32 12, i32 0,        float 0x3FC3333340000000) ; ghost-hover #00000026 (~0.15)
-  call void @theme_set(ptr %pal, i32 13, i32 0,        float 2.500000e-01)       ; ghost-pressed #00000040 (0.25)
-  call void @theme_set(ptr %pal, i32 18, i32 0,        float 0x3FC3333340000000) ; disabled-bg #00000026
-  call void @theme_set(ptr %pal, i32 19, i32 16777215, float 0x3FD6666660000000) ; disabled-text #ffffff59 (~0.35)
-  call void @theme_set(ptr %pal, i32 20, i32 14477,    float 1.0) ; active-bg #00388d
-  call void @theme_set(ptr %pal, i32 22, i32 15595263, float 1.0) ; active-text #edf6ff
-  call void @theme_set(ptr %pal, i32 23, i32 4079166,  float 1.0) ; item-hover #3e3e3e
-  call void @theme_set(ptr %pal, i32 24, i32 16777215, float 1.0) ; focus #ffffff
-  call void @theme_set(ptr %pal, i32 25, i32 11250603, float 1.0) ; scroll-thumb #ababab
-  call void @theme_set(ptr %pal, i32 26, i32 16119285, float 1.0) ; scroll-thumb-hover #f5f5f5
-  call void @theme_set(ptr %pal, i32 27, i32 5592405,  float 1.0) ; tooltip-bg #555555
-  call void @theme_set(ptr %pal, i32 28, i32 16777215, float 1.0) ; tooltip-text #ffffff
-  call void @theme_set(ptr %pal, i32 29, i32 11119017, float 1.0) ; tooltip-border #a9a9a9
-  call void @theme_set(ptr %pal, i32 30, i32 4079166,  float 1.0) ; key-bg #3e3e3e
-  call void @theme_set(ptr %pal, i32 31, i32 7303023,  float 1.0) ; key-border #6f6f6f
-  ret void
-
-light_pal:
-  call void @theme_set(ptr %pal, i32 0,  i32 16119285, float 1.0) ; card #f5f5f5
-  call void @theme_set(ptr %pal, i32 1,  i32 16777215, float 1.0) ; surface #ffffff
-  call void @theme_set(ptr %pal, i32 2,  i32 15066597, float 1.0) ; border #e5e5e5
-  call void @theme_set(ptr %pal, i32 3,  i32 2697513,  float 1.0) ; text #292929
-  call void @theme_set(ptr %pal, i32 4,  i32 7303023,  float 1.0) ; text-muted #6f6f6f
-  call void @theme_set(ptr %pal, i32 5,  i32 9843494,  float 1.0) ; danger #963326
-  call void @theme_set(ptr %pal, i32 6,  i32 16777215, float 1.0) ; basic-bg #ffffff
-  call void @theme_set(ptr %pal, i32 7,  i32 16119285, float 1.0) ; basic-bg-hover #f5f5f5
-  call void @theme_set(ptr %pal, i32 8,  i32 15066597, float 1.0) ; basic-bg-pressed #e5e5e5
-  call void @theme_set(ptr %pal, i32 9,  i32 15066597, float 1.0) ; basic-border #e5e5e5
-  call void @theme_set(ptr %pal, i32 10, i32 13027014, float 1.0) ; basic-border-hover #c6c6c6
-  call void @theme_set(ptr %pal, i32 11, i32 11250603, float 1.0) ; basic-border-pressed #ababab
-  call void @theme_set(ptr %pal, i32 12, i32 0,        float 0x3FA99999A0000000) ; ghost-hover #0000000d (~0.05)
-  call void @theme_set(ptr %pal, i32 13, i32 0,        float 0x3FB99999A0000000) ; ghost-pressed #0000001a (~0.10)
-  call void @theme_set(ptr %pal, i32 18, i32 0,        float 0x3FA0000000000000) ; disabled-bg #00000008 (~0.031)
-  call void @theme_set(ptr %pal, i32 19, i32 0,        float 2.500000e-01)       ; disabled-text #00000040 (0.25)
-  call void @theme_set(ptr %pal, i32 20, i32 15595263, float 1.0) ; active-bg #edf6ff
-  call void @theme_set(ptr %pal, i32 22, i32 21417,    float 1.0) ; active-text #0053a9
-  call void @theme_set(ptr %pal, i32 23, i32 15066597, float 1.0) ; item-hover #e5e5e5
-  call void @theme_set(ptr %pal, i32 24, i32 28873,    float 1.0) ; focus #0070c9
-  call void @theme_set(ptr %pal, i32 25, i32 13027014, float 1.0) ; scroll-thumb #c6c6c6
-  call void @theme_set(ptr %pal, i32 26, i32 11250603, float 1.0) ; scroll-thumb-hover #ababab
-  call void @theme_set(ptr %pal, i32 27, i32 16777215, float 1.0) ; tooltip-bg #ffffff
-  call void @theme_set(ptr %pal, i32 28, i32 1644825,  float 1.0) ; tooltip-text #191919
-  call void @theme_set(ptr %pal, i32 29, i32 13882323, float 1.0) ; tooltip-border #d3d3d3
-  call void @theme_set(ptr %pal, i32 30, i32 16119285, float 1.0) ; key-bg #f5f5f5
-  call void @theme_set(ptr %pal, i32 31, i32 13027014, float 1.0) ; key-border #c6c6c6
+  %src = call ptr @theme_get(i32 %dark)
+  %cp = call ptr @memcpy(ptr %pal, ptr %src, i64 272)
   ret void
 }
-
 
 ; 8-dot circular loading spinner (step advances 0..7 clockwise)
 define dso_local void @canvas_draw_spinner(ptr %c, float %cx, float %cy, float %radius, float %dot_r, i32 %step, i32 %rgb) nounwind {
@@ -196,8 +192,9 @@ done:
   ret void
 }
 
+
 ; FocusRing: -2 DIP outset, 2 DIP stroke, 6 DIP radius, Theme.focus
-define dso_local void @render_draw_focus_ring(ptr %c, ptr %pal, float %l, float %t, float %r, float %b, float %scale) nounwind {
+define dso_local void @render_draw_focus_ring(ptr %c, ptr %pal, float %l, float %t, float %r, float %b, float %scale) noinline nounwind {
   %out = fmul float 2.0, %scale
   %sw = fmul float 2.0, %scale
   %rad = fmul float 6.0, %scale
@@ -211,7 +208,7 @@ define dso_local void @render_draw_focus_ring(ptr %c, ptr %pal, float %l, float 
 }
 
 ; ActionButton (height 36 DIP, radius 4 DIP, optional leading glyph + semibold 14px label)
-define dso_local void @render_draw_action_button(ptr %dc, ptr %c, ptr %pal, float %scale, i32 %dpi, float %l, float %t, float %r, float %b, ptr %label_w, i16 %icon_cp, i32 %primary, i32 %enabled, i32 %hovered, i32 %pressed, i32 %focused) nounwind {
+define dso_local void @render_draw_action_button(ptr %dc, ptr %c, ptr %pal, float %scale, i32 %dpi, float %l, float %t, float %r, float %b, ptr %label_w, i16 %icon_cp, i32 %primary, i32 %enabled, i32 %hovered, i32 %pressed, i32 %focused) noinline nounwind {
 entry:
   %tw = alloca i32, align 4
   %th = alloca i32, align 4
@@ -270,16 +267,16 @@ draw_content:
   %has_ic = icmp ne i16 %icon_cp, 0
   %ic_w0 = fmul float 2.000000e+01, %scale
   %sp_w0 = fmul float 1.000000e+01, %scale
-  %ic_w = call i32 @lml_round_i32(float %ic_w0)
-  %sp_w = call i32 @lml_round_i32(float %sp_w0)
+  %ic_w = call i32 @lml_round_f32_to_i32_saturating(float %ic_w0)
+  %sp_w = call i32 @lml_round_f32_to_i32_saturating(float %sp_w0)
   %ic_plus = add i32 %ic_w, %sp_w
   %extra = select i1 %has_ic, i32 %ic_plus, i32 0
   %tot_w = add i32 %lw, %extra
 
-  %li = call i32 @lml_round_i32(float %l)
-  %ti = call i32 @lml_round_i32(float %t)
-  %ri = call i32 @lml_round_i32(float %r)
-  %bi = call i32 @lml_round_i32(float %b)
+  %li = call i32 @lml_round_f32_to_i32_saturating(float %l)
+  %ti = call i32 @lml_round_f32_to_i32_saturating(float %t)
+  %ri = call i32 @lml_round_f32_to_i32_saturating(float %r)
+  %bi = call i32 @lml_round_f32_to_i32_saturating(float %b)
   %bw = sub i32 %ri, %li
   %pad0 = sub i32 %bw, %tot_w
   %pad = sdiv i32 %pad0, 2
@@ -310,7 +307,7 @@ done:
 }
 
 ; IconButton (32x32 DIP ghost button with 16px glyph)
-define dso_local void @render_draw_icon_button(ptr %dc, ptr %c, ptr %pal, float %scale, i32 %dpi, float %l, float %t, float %r, float %b, i16 %icon_cp, i32 %hovered, i32 %pressed, i32 %focused) nounwind {
+define dso_local void @render_draw_icon_button(ptr %dc, ptr %c, ptr %pal, float %scale, i32 %dpi, float %l, float %t, float %r, float %b, i16 %icon_cp, i32 %hovered, i32 %pressed, i32 %focused) noinline nounwind {
 entry:
   %rad = fmul float 4.0, %scale
   %is_prs = icmp ne i32 %pressed, 0
@@ -329,10 +326,10 @@ draw_hov:
   call void @lml_canvas_fill_rrect(ptr %c, float %l, float %t, float %r, float %b, float %rad, i32 %hrgb, float %ha)
   br label %glyph
 glyph:
-  %li = call i32 @lml_round_i32(float %l)
-  %ti = call i32 @lml_round_i32(float %t)
-  %ri = call i32 @lml_round_i32(float %r)
-  %bi = call i32 @lml_round_i32(float %b)
+  %li = call i32 @lml_round_f32_to_i32_saturating(float %l)
+  %ti = call i32 @lml_round_f32_to_i32_saturating(float %t)
+  %ri = call i32 @lml_round_f32_to_i32_saturating(float %r)
+  %bi = call i32 @lml_round_f32_to_i32_saturating(float %b)
   %fg = call i32 @theme_rgb(ptr %pal, i32 3)
   call void @render_draw_glyph(ptr %dc, i32 4, i32 %dpi, i16 %icon_cp, i32 %li, i32 %ti, i32 %ri, i32 %bi, i32 %fg)
   %is_foc = icmp ne i32 %focused, 0
@@ -349,12 +346,28 @@ define dso_local void @render_measure_tooltip(ptr %dc, float %scale, i32 %dpi, p
 entry:
   %tw = alloca i32, align 4
   %th = alloca i32, align 4
+  %bad_w = icmp sle i32 %win_w, 0
+  %bad_h = icmp sle i32 %win_h, 0
+  %bad = or i1 %bad_w, %bad_h
+  br i1 %bad, label %ret_zero, label %meas
+ret_zero:
+  %z0 = getelementptr %struct.Rect, ptr %out_rect, i64 0, i32 0
+  %z1 = getelementptr %struct.Rect, ptr %out_rect, i64 0, i32 1
+  %z2 = getelementptr %struct.Rect, ptr %out_rect, i64 0, i32 2
+  %z3 = getelementptr %struct.Rect, ptr %out_rect, i64 0, i32 3
+  store i32 0, ptr %z0, align 4
+  store i32 0, ptr %z1, align 4
+  store i32 0, ptr %z2, align 4
+  store i32 0, ptr %z3, align 4
+  ret void
+meas:
   %pad_f = fmul float 1.000000e+01, %scale
-  %pad = call i32 @lml_round_i32(float %pad_f)
+  %pad = call i32 @lml_round_f32_to_i32_saturating(float %pad_f)
   %pad2 = mul i32 %pad, 2
   %max_box_f = fmul float 3.000000e+02, %scale
-  %max_box = call i32 @lml_round_i32(float %max_box_f)
-  %max_tw = sub i32 %max_box, %pad2
+  %max_box = call i32 @lml_round_f32_to_i32_saturating(float %max_box_f)
+  %max_tw0 = sub i32 %max_box, %pad2
+  %max_tw = call i32 @lml_iclamp(i32 %max_tw0, i32 1, i32 4096)
 
   call void @render_measure_text(ptr %dc, i32 0, i32 %dpi, ptr %text_w, i32 0, ptr %tw, ptr %th)
   %tw0 = load i32, ptr %tw, align 4
@@ -370,23 +383,23 @@ after_meas:
   %klen = call i32 @lml_wstr_len(ptr %key_w)
   %has_key = icmp sgt i32 %klen, 0
   %chip_h_f = fmul float 2.200000e+01, %scale
-  %chip_h = call i32 @lml_round_i32(float %chip_h_f)
+  %chip_h = call i32 @lml_round_f32_to_i32_saturating(float %chip_h_f)
   %gap_f = fmul float 8.0, %scale
-  %gap = call i32 @lml_round_i32(float %gap_f)
+  %gap = call i32 @lml_round_f32_to_i32_saturating(float %gap_f)
   %key_extra_h = add i32 %gap, %chip_h
   %extra_h = select i1 %has_key, i32 %key_extra_h, i32 0
 
   %box_w0 = add i32 %text_w_px, %pad2
   %min_kw_f = fmul float 1.100000e+02, %scale
-  %min_kw = call i32 @lml_round_i32(float %min_kw_f)
+  %min_kw = call i32 @lml_round_f32_to_i32_saturating(float %min_kw_f)
   %box_w_k = select i1 %has_key, i32 %min_kw, i32 0
   %w_gt = icmp sgt i32 %box_w0, %box_w_k
   %box_w = select i1 %w_gt, i32 %box_w0, i32 %box_w_k
   %box_h0 = add i32 %text_h_px, %pad2
   %box_h = add i32 %box_h0, %extra_h
 
-  %ax = call i32 @lml_round_i32(float %anchor_x)
-  %ay = call i32 @lml_round_i32(float %anchor_y)
+  %ax = call i32 @lml_round_f32_to_i32_saturating(float %anchor_x)
+  %ay = call i32 @lml_round_f32_to_i32_saturating(float %anchor_y)
   %is_ar = icmp ne i32 %align_right, 0
   %x_r = sub i32 %ax, %box_w
   %bx0 = select i1 %is_ar, i32 %x_r, i32 %ax
@@ -395,7 +408,7 @@ after_meas:
   %by0 = select i1 %is_ab, i32 %y_ab, i32 %ay
 
   %m_f = fmul float 4.0, %scale
-  %m = call i32 @lml_round_i32(float %m_f)
+  %m = call i32 @lml_round_f32_to_i32_saturating(float %m_f)
   %max_x0 = sub i32 %win_w, %box_w
   %max_x1 = sub i32 %max_x0, %m
   %mx_ok = icmp sgt i32 %max_x1, %m
@@ -436,9 +449,10 @@ entry:
   call void @lml_canvas_clear(ptr %c, i32 %bg)
 
   %pad_f = fmul float 1.000000e+01, %scale
-  %pad = call i32 @lml_round_i32(float %pad_f)
+  %pad = call i32 @lml_round_f32_to_i32_saturating(float %pad_f)
   %pad2 = mul i32 %pad, 2
-  %max_tw = sub i32 %box_w, %pad2
+  %max_tw0 = sub i32 %box_w, %pad2
+  %max_tw = call i32 @lml_iclamp(i32 %max_tw0, i32 1, i32 4096)
 
   call void @render_measure_text(ptr %dc, i32 0, i32 %dpi, ptr %text_w, i32 0, ptr %tw, ptr %th)
   %tw0 = load i32, ptr %tw, align 4
@@ -461,16 +475,16 @@ after_meas:
 
 draw_keys:
   %chip_h_f = fmul float 2.200000e+01, %scale
-  %chip_h = call i32 @lml_round_i32(float %chip_h_f)
+  %chip_h = call i32 @lml_round_f32_to_i32_saturating(float %chip_h_f)
   %gap_f = fmul float 8.0, %scale
-  %gap = call i32 @lml_round_i32(float %gap_f)
+  %gap = call i32 @lml_round_f32_to_i32_saturating(float %gap_f)
   %rad = fmul float 4.0, %scale
 
   call void @render_measure_text(ptr %dc, i32 2, i32 %dpi, ptr @w_ctrl, i32 0, ptr %cw, ptr %ch)
   call void @render_measure_text(ptr %dc, i32 2, i32 %dpi, ptr %key_w, i32 0, ptr %kw, ptr %kh)
   call void @render_measure_text(ptr %dc, i32 0, i32 %dpi, ptr @w_plus, i32 0, ptr %pw, ptr %ph)
   %cpad_f = fmul float 5.0, %scale
-  %cpad = call i32 @lml_round_i32(float %cpad_f)
+  %cpad = call i32 @lml_round_f32_to_i32_saturating(float %cpad_f)
   %cpad2 = mul i32 %cpad, 2
   %c_tw = load i32, ptr %cw, align 4
   %k_tw = load i32, ptr %kw, align 4
@@ -482,7 +496,7 @@ draw_keys:
   %k_lt = icmp slt i32 %k_bw0, %chip_h
   %k_bw = select i1 %k_lt, i32 %chip_h, i32 %k_bw0
   %kgap_f = fmul float 4.0, %scale
-  %kgap = call i32 @lml_round_i32(float %kgap_f)
+  %kgap = call i32 @lml_round_f32_to_i32_saturating(float %kgap_f)
 
   %row_w0 = add i32 %c_bw, %kgap
   %row_w1 = add i32 %row_w0, %p_tw
@@ -532,16 +546,22 @@ entry:
   %th = alloca i32, align 4
   %len = call i32 @lml_wstr_len(ptr %text_w)
   %empty = icmp sle i32 %len, 0
-  br i1 %empty, label %ret0, label %meas
+  %bad_w = icmp sle i32 %win_w, 0
+  %bad_h = icmp sle i32 %win_h, 0
+  %bad_wh = or i1 %bad_w, %bad_h
+  %skip = or i1 %empty, %bad_wh
+  br i1 %skip, label %ret0, label %meas
 meas:
   %px_f = fmul float 1.200000e+01, %scale
   %py_f = fmul float 8.0, %scale
-  %px = call i32 @lml_round_i32(float %px_f)
-  %py = call i32 @lml_round_i32(float %py_f)
+  %px = call i32 @lml_round_f32_to_i32_saturating(float %px_f)
+  %py = call i32 @lml_round_f32_to_i32_saturating(float %py_f)
   %px2 = mul i32 %px, 2
   %py2 = mul i32 %py, 2
-  %max_bw = sub i32 %win_w, %px2
-  %max_tw = sub i32 %max_bw, %px2
+  %max_bw0 = sub i32 %win_w, %px2
+  %max_bw = call i32 @lml_iclamp(i32 %max_bw0, i32 1, i32 8192)
+  %max_tw0 = sub i32 %max_bw, %px2
+  %max_tw = call i32 @lml_iclamp(i32 %max_tw0, i32 1, i32 8192)
   call void @render_measure_text(ptr %dc, i32 0, i32 %dpi, ptr %text_w, i32 0, ptr %tw, ptr %th)
   %tw0 = load i32, ptr %tw, align 4
   %wrap = icmp sgt i32 %tw0, %max_tw
@@ -559,7 +579,7 @@ layout:
   %bx0 = sub i32 %win_w, %bw
   %bx = sdiv i32 %bx0, 2
   %bot_f = fmul float 6.000000e+01, %scale
-  %bot = call i32 @lml_round_i32(float %bot_f)
+  %bot = call i32 @lml_round_f32_to_i32_saturating(float %bot_f)
   %by0 = sub i32 %win_h, %bot
   %by = sub i32 %by0, %bh
   %bwr = add i32 %bx, %bw
@@ -584,8 +604,8 @@ entry:
   call void @lml_canvas_clear(ptr %c, i32 %bg)
   %px_f = fmul float 1.200000e+01, %scale
   %py_f = fmul float 8.0, %scale
-  %px = call i32 @lml_round_i32(float %px_f)
-  %py = call i32 @lml_round_i32(float %py_f)
+  %px = call i32 @lml_round_f32_to_i32_saturating(float %px_f)
+  %py = call i32 @lml_round_f32_to_i32_saturating(float %py_f)
   %tr = sub i32 %bw, %px
   %tb = sub i32 %bh, %py
   %tb2 = add i32 %tb, 2
@@ -648,10 +668,10 @@ knob:
   ; Label
   %gap = fmul float 1.000000e+01, %scale
   %lx = fadd float %tr, %gap
-  %li = call i32 @lml_round_i32(float %lx)
-  %ti = call i32 @lml_round_i32(float %t)
-  %ri = call i32 @lml_round_i32(float %r)
-  %bi = call i32 @lml_round_i32(float %b)
+  %li = call i32 @lml_round_f32_to_i32_saturating(float %lx)
+  %ti = call i32 @lml_round_f32_to_i32_saturating(float %t)
+  %ri = call i32 @lml_round_f32_to_i32_saturating(float %r)
+  %bi = call i32 @lml_round_f32_to_i32_saturating(float %b)
   %lfg = call i32 @theme_rgb(ptr %pal, i32 3)
   call void @render_draw_text(ptr %dc, i32 0, i32 %dpi, ptr %label_w, i32 %li, i32 %ti, i32 %ri, i32 %bi, i32 %lfg, i32 2084)
 

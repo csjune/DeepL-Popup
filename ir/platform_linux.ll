@@ -26,7 +26,7 @@ declare ptr @lml_utf16_to_utf8_alloc(ptr, ptr)
 
 declare i32 @lml_fs_mkdir_p(ptr, i32)
 declare i32 @lml_fs_remove(ptr)
-declare i32 @lml_fs_read_file(ptr, ptr, i32, ptr)
+declare i32 @lml_fs_read_file_append_to_buf(ptr, ptr, i32, ptr)
 declare i32 @lml_fs_write_file_atomic(ptr, ptr, i32, i32, ptr)
 declare i32 @lml_fs_get_env(ptr, ptr, i32)
 declare i32 @lml_fs_user_config_dir(ptr, i32)
@@ -51,8 +51,8 @@ declare i32 @lml_portal_rd_send_ctrl_key(i32)
 declare void @lml_portal_stop()
 
 ; lml-ext/wayland imports
-declare ptr @lml_wl_clipboard_read_u8(i32, ptr)
-declare ptr @lml_wl_clipboard_capture_trigger_u8(ptr, ptr, i32, ptr, ptr)
+declare ptr @lml_wl_clipboard_read_u8_alloc(i32, ptr)
+declare ptr @lml_wl_clipboard_capture_trigger_u8_alloc(ptr, ptr, i32, ptr, ptr)
 
 ; POSIX libc
 declare i32 @usleep(i32)
@@ -395,7 +395,7 @@ entry:
   br i1 %has, label %try_read, label %start_null
 try_read:
   call void @lml_buf_init(ptr %buf)
-  %rok = call i32 @lml_fs_read_file(ptr %file, ptr %buf, i32 512, ptr null)
+  %rok = call i32 @lml_fs_read_file_append_to_buf(ptr %file, ptr %buf, i32 512, ptr null)
   %r_good = icmp ne i32 %rok, 0
   br i1 %r_good, label %chk_data, label %free_null
 chk_data:
@@ -689,7 +689,7 @@ try_rd_wl:
   store i32 0, ptr %triggered, align 4
   store ptr null, ptr %prev_u8, align 8
   store i32 0, ptr %out_len, align 4
-  %u_rd = call ptr @lml_wl_clipboard_capture_trigger_u8(ptr @on_wl_capture_trigger, ptr %triggered, i32 400, ptr %prev_u8, ptr %out_len)
+  %u_rd = call ptr @lml_wl_clipboard_capture_trigger_u8_alloc(ptr @on_wl_capture_trigger, ptr %triggered, i32 400, ptr %prev_u8, ptr %out_len)
   %pv = load ptr, ptr %prev_u8, align 8
   %got_rd = icmp ne ptr %u_rd, null
   br i1 %got_rd, label %rd_got, label %rd_none
@@ -711,7 +711,7 @@ rd_none:
 
 try_wl_prim:
   store i32 0, ptr %out_len, align 4
-  %u_p = call ptr @lml_wl_clipboard_read_u8(i32 1, ptr %out_len)
+  %u_p = call ptr @lml_wl_clipboard_read_u8_alloc(i32 1, ptr %out_len)
   %hp = icmp ne ptr %u_p, null
   br i1 %hp, label %conv_wl_p, label %try_wl_sel
 conv_wl_p:
@@ -725,7 +725,7 @@ ret_wp:
 
 try_wl_sel:
   store i32 0, ptr %out_len, align 4
-  %u_s = call ptr @lml_wl_clipboard_read_u8(i32 0, ptr %out_len)
+  %u_s = call ptr @lml_wl_clipboard_read_u8_alloc(i32 0, ptr %out_len)
   %hs = icmp ne ptr %u_s, null
   br i1 %hs, label %conv_wl_s, label %try_gtk_prim
 conv_wl_s:

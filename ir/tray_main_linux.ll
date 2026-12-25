@@ -25,10 +25,11 @@
 ; Runtime / i18n / JSON / Settings imports
 declare ptr @memcpy(ptr, ptr, i64)
 declare ptr @lml_alloc_zero(i64)
+declare void @lml_linux_save_startup(i64, ptr, ptr)
 declare void @lml_free(ptr)
 declare i32 @lml_str_len(ptr)
 declare i32 @lml_str_eq(ptr, ptr)
-declare i32 @lml_str_eq_icase(ptr, ptr)
+declare i32 @lml_str_eq_ascii_icase(ptr, ptr)
 declare i32 @lml_str_copy(ptr, i32, ptr)
 declare i32 @lml_wstr_len(ptr)
 declare i32 @lml_wstr_copy(ptr, i32, ptr)
@@ -132,7 +133,7 @@ declare i64 @write(i32, ptr, i64)
 
 @s_app_id = private unnamed_addr constant [12 x i8] c"deepl-popup\00", align 1
 @s_app_title = private unnamed_addr constant [12 x i8] c"DeepL Popup\00", align 1
-@s_tray_tip_u8 = private unnamed_addr constant [28 x i8] c"DeepL Popup v0.3 \C2\B7 Ctrl+F8\00", align 1
+@s_tray_tip_u8 = private unnamed_addr constant [28 x i8] c"DeepL Popup v0.4 \C2\B7 Ctrl+F8\00", align 1
 
 @s_flag_help = private unnamed_addr constant [7 x i8] c"--help\00", align 1
 @s_flag_h = private unnamed_addr constant [3 x i8] c"-h\00", align 1
@@ -148,8 +149,8 @@ declare i64 @write(i32, ptr, i64)
 @s_cmd_set = private unnamed_addr constant [9 x i8] c"settings\00", align 1
 @s_cmd_quit = private unnamed_addr constant [5 x i8] c"quit\00", align 1
 
-@s_ver_out = private unnamed_addr constant [19 x i8] c"DeepL Popup 0.3.0\0A\00", align 1
-@s_help_out = private unnamed_addr constant [244 x i8] c"DeepL Popup 0.3.0\0AUsage: deepl-popup [--translate | --settings | --quit | --version | --help]\0A  --translate, -t  Translate current primary selection or clipboard\0A  --settings       Open settings dialog\0A  --quit           Quit running instance\0A\00", align 1
+@s_ver_out = private unnamed_addr constant [19 x i8] c"DeepL Popup 0.4.0\0A\00", align 1
+@s_help_out = private unnamed_addr constant [244 x i8] c"DeepL Popup 0.4.0\0AUsage: deepl-popup [--translate | --settings | --quit | --version | --help]\0A  --translate, -t  Translate current primary selection or clipboard\0A  --settings       Open settings dialog\0A  --quit           Quit running instance\0A\00", align 1
 @s_gtk_err = private unnamed_addr constant [47 x i8] c"deepl-popup: failed to initialize GTK display\0A\00", align 1
 
 @w_toast_replace_en = private unnamed_addr constant [45 x i16] [i16 67, i16 111, i16 112, i16 105, i16 101, i16 100, i16 32, i16 116, i16 111, i16 32, i16 99, i16 108, i16 105, i16 112, i16 98, i16 111, i16 97, i16 114, i16 100, i16 32, i16 8212, i16 32, i16 112, i16 114, i16 101, i16 115, i16 115, i16 32, i16 67, i16 116, i16 114, i16 108, i16 43, i16 86, i16 32, i16 116, i16 111, i16 32, i16 112, i16 97, i16 115, i16 116, i16 101, i16 46, i16 0], align 2 ; 'Copied to clipboard — press Ctrl+V to paste.'
@@ -617,7 +618,7 @@ chk_same_fam:
 try_fallback:
   %fb = call ptr @state_fallback_target(ptr %detp)
   %fb_code = getelementptr %struct.LangEntry, ptr %fb, i32 0, i32 0
-  %same_tgt = call i32 @lml_str_eq_icase(ptr %fb_code, ptr %tgtp)
+  %same_tgt = call i32 @lml_str_eq_ascii_icase(ptr %fb_code, ptr %tgtp)
   %is_diff = icmp eq i32 %same_tgt, 0
   br i1 %is_diff, label %do_switch, label %commit_tr
 
@@ -764,7 +765,7 @@ entry:
 apply:
   %cur = call ptr @state_target_language()
   %cur_code = getelementptr %struct.LangEntry, ptr %cur, i32 0, i32 0
-  %same = call i32 @lml_str_eq_icase(ptr %cur_code, ptr %code_u8)
+  %same = call i32 @lml_str_eq_ascii_icase(ptr %cur_code, ptr %code_u8)
   %changed = icmp eq i32 %same, 0
   %add = call i32 @state_add_suggested(ptr %code_u8)
   call void @app_save_preferences_silent()
@@ -1076,8 +1077,10 @@ done:
 ; Linux Entry Point
 ; ============================================================================
 
-define dso_local i32 @main(i32 %argc, ptr %argv) nounwind {
+define dso_local i32 @main(i32 %argc, ptr %argv, ptr %envp) nounwind {
 entry:
+  %argc64 = sext i32 %argc to i64
+  call void @lml_linux_save_startup(i64 %argc64, ptr %argv, ptr %envp)
   br label %arg_loop
 
 arg_loop:

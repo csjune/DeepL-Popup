@@ -39,7 +39,7 @@ The API key is stored in Windows Credential Manager, other settings in `%APPDATA
 Written in 100% pure LLVM IR using [`lml`](https://github.com/lml-pkg/lml), [`lml-pkg/lml-std`](https://github.com/lml-pkg/lml-std), and [`lml-pkg/lml-ext`](https://github.com/lml-pkg/lml-ext).
 
 ### Windows (zero-CRT — standard OS DLLs only)
-**Requirements:** [`lml`](https://github.com/lml-pkg/lml), LLVM (`clang`, `lld-link`, `llvm-readobj`), and Windows 10/11 SDK (`rc.exe`, `.lib`s).
+**Requirements:** [`lml`](https://github.com/lml-pkg/lml), LLVM 23+ (`clang`, `lld-link`, `llvm-readobj`), and Windows 10/11 SDK (`rc.exe`, `.lib`s).
 
 ```powershell
 # Lint, test, and build release binary (build\deepl-popup.exe)
@@ -49,7 +49,7 @@ lml build
 ```
 
 ### Linux (GTK3 + `lml-ext` + `lml/http` OpenSSL 3)
-**Requirements:** [`lml`](https://github.com/lml-pkg/lml), `clang`, and development libraries for GTK3, Wayland client, and OpenSSL 3.
+**Requirements:** [`lml`](https://github.com/lml-pkg/lml), LLVM 23+ (`clang`, `ld.lld`), and development libraries for GTK3, Wayland client, and OpenSSL 3.
 
 ```sh
 # Ubuntu / Debian
@@ -63,7 +63,7 @@ lml build
 
 English and Korean UI strings, messages, and 126 Korean language names are compiled into `ir/i18n_data.ll`. `tools\generate-icons.ps1` regenerates `assets\app.ico`, `assets\tray-light.ico`, and `assets\tray-dark.ico` and needs the [Galmuri14](https://github.com/quiple/galmuri) font installed.
 
-GitHub Actions checks version metadata consistency, runs `lml lint` and `lml test`, builds the release binary, and verifies zero CRT DLL imports on Windows on every push. To release, update the version in `lml.json`, `deepl-popup.rc`, `ir/i18n_data.ll`, and `ir/platform_http.ll` and push a matching tag such as `v0.2.0`.
+GitHub Actions checks version metadata consistency, runs `lml lint` and `lml test`, builds the release binary on Windows and Linux, and verifies zero CRT DLL imports on Windows on every push. To release, update the version in `lml.json`, `deepl-popup.rc`, `ir/i18n_data.ll`, `ir/platform_http.ll`, `ir/http_linux_app.ll`, and `ir/tray_main_linux.ll` and push a matching tag such as `v0.4.0`.
 
 ## License
 

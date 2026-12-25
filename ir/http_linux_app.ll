@@ -29,7 +29,7 @@ declare i32 @lml_str_append(ptr, i32, ptr)
 declare i32 @lml_wstr_len(ptr)
 declare i32 @lml_wstr_copy(ptr, i32, ptr)
 declare i32 @lml_wstr_append(ptr, i32, ptr)
-declare i32 @lml_wstr_from_u32(ptr, i32, i32)
+declare i32 @lml_wstr_format_u32_dec(ptr, i32, i32)
 declare i32 @lml_wstr_is_blank(ptr)
 declare i32 @lml_utf8_to_utf16_buf(ptr, i32, ptr, i32)
 declare ptr @lml_utf8_to_utf16_alloc(ptr, i32)
@@ -49,7 +49,7 @@ declare i32 @pthread_detach(i64)
 
 ; DeepL endpoints & headers
 @g_http_sess = internal global %struct.LmlHttpSession zeroinitializer, align 8
-@s_ua = private unnamed_addr constant [18 x i8] c"DeepL-Popup/0.3.0\00", align 1
+@s_ua = private unnamed_addr constant [18 x i8] c"DeepL-Popup/0.4.0\00", align 1
 @s_host_free = private unnamed_addr constant [19 x i8] c"api-free.deepl.com\00", align 1
 @s_host_pro = private unnamed_addr constant [14 x i8] c"api.deepl.com\00", align 1
 @s_verb_get = private unnamed_addr constant [4 x i8] c"GET\00", align 1
@@ -70,7 +70,7 @@ define internal void @fmt_err_num(i32 %code, ptr %out_w, i32 %cap) nounwind {
 entry:
   %num = alloca [16 x i16], align 2
   %a = call i32 @lml_wstr_copy(ptr %out_w, i32 %cap, ptr @w_err_pfx_h)
-  %b = call i32 @lml_wstr_from_u32(ptr %num, i32 16, i32 %code)
+  %b = call i32 @lml_wstr_format_u32_dec(ptr %num, i32 16, i32 %code)
   %c = call i32 @lml_wstr_append(ptr %out_w, i32 %cap, ptr %num)
   ret void
 }
