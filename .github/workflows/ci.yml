@@ -126,7 +126,9 @@ jobs:
 
       - name: Lint LLVM IR
         shell: pwsh
-        run: lml lint
+        run: |
+          lml lint
+          lml lint --abi --dev
 
       - name: Run tests
         shell: pwsh
@@ -200,6 +202,7 @@ jobs:
         run: |
           for f in ir/*.ll; do opt -passes=verify -disable-output "$f"; done
           lml lint
+          lml lint --abi --dev
 
       - name: Run tests
         run: lml test

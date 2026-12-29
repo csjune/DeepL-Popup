@@ -44,6 +44,7 @@ Written in 100% pure LLVM IR using [`lml`](https://github.com/lml-pkg/lml), [`lm
 ```powershell
 # Lint, test, and build release binary (build\deepl-popup.exe)
 lml lint
+lml lint --abi --dev
 lml test
 lml build
 ```
@@ -57,6 +58,7 @@ sudo apt install clang libgtk-3-dev libwayland-dev libssl-dev
 
 # Lint, test, and build release binary (build/deepl-popup)
 lml lint
+lml lint --abi --dev
 lml test
 lml build
 ```
