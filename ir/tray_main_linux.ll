@@ -133,7 +133,7 @@ declare i64 @write(i32, ptr, i64)
 
 @s_app_id = private unnamed_addr constant [12 x i8] c"deepl-popup\00", align 1
 @s_app_title = private unnamed_addr constant [12 x i8] c"DeepL Popup\00", align 1
-@s_tray_tip_u8 = private unnamed_addr constant [28 x i8] c"DeepL Popup v0.4 \C2\B7 Ctrl+F8\00", align 1
+@s_tray_tip_u8 = private unnamed_addr constant [30 x i8] c"DeepL Popup v0.4.1 \C2\B7 Ctrl+F8\00", align 1
 
 @s_flag_help = private unnamed_addr constant [7 x i8] c"--help\00", align 1
 @s_flag_h = private unnamed_addr constant [3 x i8] c"-h\00", align 1
@@ -149,8 +149,8 @@ declare i64 @write(i32, ptr, i64)
 @s_cmd_set = private unnamed_addr constant [9 x i8] c"settings\00", align 1
 @s_cmd_quit = private unnamed_addr constant [5 x i8] c"quit\00", align 1
 
-@s_ver_out = private unnamed_addr constant [19 x i8] c"DeepL Popup 0.4.0\0A\00", align 1
-@s_help_out = private unnamed_addr constant [244 x i8] c"DeepL Popup 0.4.0\0AUsage: deepl-popup [--translate | --settings | --quit | --version | --help]\0A  --translate, -t  Translate current primary selection or clipboard\0A  --settings       Open settings dialog\0A  --quit           Quit running instance\0A\00", align 1
+@s_ver_out = private unnamed_addr constant [19 x i8] c"DeepL Popup 0.4.1\0A\00", align 1
+@s_help_out = private unnamed_addr constant [244 x i8] c"DeepL Popup 0.4.1\0AUsage: deepl-popup [--translate | --settings | --quit | --version | --help]\0A  --translate, -t  Translate current primary selection or clipboard\0A  --settings       Open settings dialog\0A  --quit           Quit running instance\0A\00", align 1
 @s_gtk_err = private unnamed_addr constant [47 x i8] c"deepl-popup: failed to initialize GTK display\0A\00", align 1
 
 @w_toast_replace_en = private unnamed_addr constant [45 x i16] [i16 67, i16 111, i16 112, i16 105, i16 101, i16 100, i16 32, i16 116, i16 111, i16 32, i16 99, i16 108, i16 105, i16 112, i16 98, i16 111, i16 97, i16 114, i16 100, i16 32, i16 8212, i16 32, i16 112, i16 114, i16 101, i16 115, i16 115, i16 32, i16 67, i16 116, i16 114, i16 108, i16 43, i16 86, i16 32, i16 116, i16 111, i16 32, i16 112, i16 97, i16 115, i16 116, i16 101, i16 46, i16 0], align 2 ; 'Copied to clipboard — press Ctrl+V to paste.'

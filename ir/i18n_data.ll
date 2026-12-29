@@ -15,9 +15,9 @@ declare i32 @lml_wstr_format_u32_dec(ptr, i32, i32)
 ; Version strings (verified by CI against deepl-popup.rc)
 ; ============================================================================
 
-@s_dp_ver = dso_local constant [5 x i16] [i16 118, i16 48, i16 46, i16 52, i16 0], align 2 ; "v0.4"
-@s_dp_app_ver = dso_local constant [17 x i16] [i16 68, i16 101, i16 101, i16 112, i16 76, i16 32, i16 80, i16 111, i16 112, i16 117, i16 112, i16 32, i16 118, i16 48, i16 46, i16 52, i16 0], align 2 ; "DeepL Popup v0.4"
-@s_dp_tray_tip = dso_local constant [27 x i16] [i16 68, i16 101, i16 101, i16 112, i16 76, i16 32, i16 80, i16 111, i16 112, i16 117, i16 112, i16 32, i16 118, i16 48, i16 46, i16 52, i16 32, i16 183, i16 32, i16 67, i16 116, i16 114, i16 108, i16 43, i16 70, i16 57, i16 0], align 2 ; "DeepL Popup v0.4 · Ctrl+F9"
+@s_dp_ver = dso_local constant [7 x i16] [i16 118, i16 48, i16 46, i16 52, i16 46, i16 49, i16 0], align 2 ; "v0.4.1"
+@s_dp_app_ver = dso_local constant [19 x i16] [i16 68, i16 101, i16 101, i16 112, i16 76, i16 32, i16 80, i16 111, i16 112, i16 117, i16 112, i16 32, i16 118, i16 48, i16 46, i16 52, i16 46, i16 49, i16 0], align 2 ; "DeepL Popup v0.4.1"
+@s_dp_tray_tip = dso_local constant [29 x i16] [i16 68, i16 101, i16 101, i16 112, i16 76, i16 32, i16 80, i16 111, i16 112, i16 117, i16 112, i16 32, i16 118, i16 48, i16 46, i16 52, i16 46, i16 49, i16 32, i16 183, i16 32, i16 67, i16 116, i16 114, i16 108, i16 43, i16 70, i16 57, i16 0], align 2 ; "DeepL Popup v0.4.1 · Ctrl+F9"
 
 ; Current active UI language (0 = English, 1 = Korean)
 @g_i18n_lang = internal global i32 0, align 4

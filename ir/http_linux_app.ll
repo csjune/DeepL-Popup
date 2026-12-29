@@ -49,7 +49,7 @@ declare i32 @pthread_detach(i64)
 
 ; DeepL endpoints & headers
 @g_http_sess = internal global %struct.LmlHttpSession zeroinitializer, align 8
-@s_ua = private unnamed_addr constant [18 x i8] c"DeepL-Popup/0.4.0\00", align 1
+@s_ua = private unnamed_addr constant [18 x i8] c"DeepL-Popup/0.4.1\00", align 1
 @s_host_free = private unnamed_addr constant [19 x i8] c"api-free.deepl.com\00", align 1
 @s_host_pro = private unnamed_addr constant [14 x i8] c"api.deepl.com\00", align 1
 @s_verb_get = private unnamed_addr constant [4 x i8] c"GET\00", align 1

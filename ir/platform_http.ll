@@ -121,7 +121,7 @@ declare dllimport i32 @RegCloseKey(ptr)
 @w_err_pfx = private unnamed_addr constant [7 x i16] [i16 69, i16 114, i16 114, i16 111, i16 114, i16 32, i16 0], align 2
 
 ; WinHTTP UTF-16 constants
-@w_ua = private unnamed_addr constant [18 x i16] [i16 68, i16 101, i16 101, i16 112, i16 76, i16 45, i16 80, i16 111, i16 112, i16 117, i16 112, i16 47, i16 48, i16 46, i16 52, i16 46, i16 48, i16 0], align 2 ; "DeepL-Popup/0.4.0"
+@w_ua = private unnamed_addr constant [18 x i16] [i16 68, i16 101, i16 101, i16 112, i16 76, i16 45, i16 80, i16 111, i16 112, i16 117, i16 112, i16 47, i16 48, i16 46, i16 52, i16 46, i16 49, i16 0], align 2 ; "DeepL-Popup/0.4.1"
 @w_host_free = private unnamed_addr constant [19 x i16] [i16 97, i16 112, i16 105, i16 45, i16 102, i16 114, i16 101, i16 101, i16 46, i16 100, i16 101, i16 101, i16 112, i16 108, i16 46, i16 99, i16 111, i16 109, i16 0], align 2 ; "api-free.deepl.com"
 @w_host_pro = private unnamed_addr constant [14 x i16] [i16 97, i16 112, i16 105, i16 46, i16 100, i16 101, i16 101, i16 112, i16 108, i16 46, i16 99, i16 111, i16 109, i16 0], align 2 ; "api.deepl.com"
 @w_verb_post = private unnamed_addr constant [5 x i16] [i16 80, i16 79, i16 83, i16 84, i16 0], align 2

@@ -18,7 +18,7 @@
 %struct.SettingsRects = type { [9 x %struct.RectF] }
 
 ; External version string from i18n_data.ll
-@s_dp_app_ver = external constant [17 x i16]
+@s_dp_app_ver = external constant [19 x i16]
 
 ; Callbacks into tray_main_linux.ll (stubbed in test_runner_linux.ll)
 declare void @app_on_settings_save(ptr, i32, i32, i32)

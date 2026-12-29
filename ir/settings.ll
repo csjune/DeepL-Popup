@@ -17,7 +17,7 @@
 %struct.SettingsRects = type { [9 x %struct.RectF] }
 
 ; External version string from i18n_data.ll
-@s_dp_app_ver = external constant [17 x i16]
+@s_dp_app_ver = external constant [19 x i16]
 
 ; Callbacks into tray_main.ll (stubbed in test_runner.ll)
 declare void @app_on_settings_save(ptr, i32, i32, i32)
@@ -909,7 +909,7 @@ draw_msg:
   br label %draw_footer
 
 draw_footer:
-  ; Footer version label ("DeepL Popup v0.4")
+  ; Footer version label ("DeepL Popup v0.4.1")
   %cn_l = load float, ptr getelementptr (%struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 6, i32 0), align 4
   %cn_t = load float, ptr getelementptr (%struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 6, i32 1), align 4
   %cn_r = load float, ptr getelementptr (%struct.SettingsRects, ptr @g_srects, i64 0, i32 0, i64 6, i32 2), align 4

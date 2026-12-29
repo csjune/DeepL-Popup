@@ -14,7 +14,7 @@
 %struct.LmlTray = type { ptr, i32, i32, i32, i32, ptr, [128 x i16] }
 
 ; External globals from i18n_data.ll and state_placement.ll
-@s_dp_tray_tip = external constant [27 x i16]
+@s_dp_tray_tip = external constant [29 x i16]
 @g_api_key = external global [256 x i8]
 @g_use_free_api = external global i32
 @g_ui_lang = external global i32
